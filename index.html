@@ -902,9 +902,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         videoEl.onerror = () => { if (onError) onError(); };
         videoEl.load();
       };
-      const isTsHint = /\\.ts(?:$|[?#])/i.test(url) || /(?:output|format)=ts(?:&|$)/i.test(url);
-      const isKnownFile = /\\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
-      const isHlsHint = /\\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
+      const isTsHint = /\.ts(?:$|[?#])/i.test(url) || /(?:output|format)=ts(?:&|$)/i.test(url);
+      const isKnownFile = /\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
+      const isHlsHint = /\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
       if (isTsHint && typeof mpegts !== 'undefined' && mpegts.isSupported()) {
         const tsPlayer = mpegts.createPlayer({ type: 'mpegts', url, isLive: true, enableStashBuffer: true });
         tsPlayer.attachMediaElement(videoEl);
