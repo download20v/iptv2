@@ -999,6 +999,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         videoEl.onerror = () => { if (onError) onError(); };
         videoEl.load();
       };
+      const playerMode = catalogType === 'canais' ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
+      if (playerMode === 'native') { nativeFallback(); return null; }
       const isTsHint = /\.ts(?:$|[?#])/i.test(url) || /(?:output|format)=ts(?:&|$)/i.test(url);
       const isKnownFile = /\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
       const isHlsHint = /\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
@@ -1051,6 +1053,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       document.getElementById('app-footer').style.display = isCatalog ? 'none' : 'flex';
       document.body.className = `${isCatalog ? 'galax-catalog-bg' : 'galax-home-bg'} w-screen h-screen flex flex-col justify-between overflow-hidden`;
 
+      applyTvPrefs();
       const pl = getActivePlaylist();
       const headerPl = document.getElementById('header-active-playlist');
       if (headerPl && pl) headerPl.textContent = pl.name;
@@ -2023,7 +2026,48 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       return true;
     }
 
+    
+    const tvPrefs = (() => { try { return Object.assign({ theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
+    let settingsSection = 0;
+    const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajustes do player'];
+    function applyTvPrefs() {
+      document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
+      const ticker = document.getElementById('sports-ticker');
+      if(ticker) ticker.style.display = tvPrefs.sports ? '' : 'none';
+      document.documentElement.dir = tvPrefs.rtl ? 'rtl' : 'ltr';
+    }
+    function setTvPref(key,value) {
+      tvPrefs[key]=value;
+      try { localStorage.setItem('galax_preferences',JSON.stringify(tvPrefs)); } catch (_) {}
+      applyTvPrefs();
+      renderSettingsScreen(document.getElementById('app-main'));
+    }
+    function selectSettingsSection(index) {
+      settingsSection=index;
+      renderSettingsScreen(document.getElementById('app-main'));
+      const button=document.getElementById('settings-nav-'+index);
+      if(button) setFocusedElement(button);
+    }
     function renderSettingsScreen(container) {
+      container.innerHTML='<div class="w-full h-full min-h-0 flex flex-col px-4 md:px-10 py-3"><header class="flex items-center gap-3 mb-3"><button onclick="navigateTo(\'home\')" class="tv-focusable px-4 py-2 rounded-xl bg-white/10">←</button><h1 class="text-2xl font-black">Configurações</h1></header><div class="flex flex-1 min-h-0 gap-4"><aside class="w-2/5 max-w-sm overflow-y-auto no-scrollbar space-y-2 p-1" id="settings-nav"></aside><section id="settings-panel" class="flex-1 min-w-0 overflow-y-auto p-2"></section></div></div>';
+      const nav=document.getElementById('settings-nav'), panel=document.getElementById('settings-panel');
+      settingsLabels.forEach((label,index)=>{const b=document.createElement('button');b.id='settings-nav-'+index;b.className='tv-focusable w-full text-left px-4 py-3 rounded-xl border border-white/20 font-bold text-sm '+(index===settingsSection?'bg-white text-slate-950':'bg-slate-950/70 text-white');b.textContent=label;b.onclick=()=>selectSettingsSection(index);nav.appendChild(b);});
+      const active=document.getElementById('settings-nav-'+settingsSection); if(active) nav.scrollTop=Math.max(0,active.offsetTop-nav.offsetTop-60);
+      if(settingsSection===0){renderGeneralSettings(panel);return;}
+      const heading=document.createElement('h2');heading.className='text-xl font-black mb-4';heading.textContent=settingsLabels[settingsSection];panel.appendChild(heading);
+      const note=(str)=>{const p=document.createElement('p');p.className='text-sm text-purple-100 mb-4';p.textContent=str;panel.appendChild(p);};
+      const option=(label,key,value)=>{const b=document.createElement('button');b.className='tv-focusable block w-full text-left px-4 py-3 mb-2 rounded-xl border border-white/25 '+(tvPrefs[key]===value?'bg-white text-slate-950':'bg-white/10');b.textContent=label;b.onclick=()=>setTvPref(key,value);panel.appendChild(b);};
+      if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
+      else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
+      else if(settingsSection===15){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
+      else if(settingsSection===17){note('Player de canais');option('Automático (HLS / MPEG-TS)','livePlayer','auto');option('HTML5 do navegador','livePlayer','native');note('Player de filmes e séries');option('Automático','vodPlayer','auto');option('HTML5 do navegador','vodPlayer','native');note('O player nativo do sistema da TV exige integração específica com o fabricante.');}
+      else if(settingsSection===2){note('Português (Brasil). Outros idiomas ainda não disponíveis.');}
+      else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
+      else if(settingsSection===8){note('A limpeza de dados não está disponível nesta versão. Preserve a identificação e o pareamento da TV.');}
+      else if(settingsSection===16){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
+      else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
+    }
+function renderGeneralSettings(container) {
       container.innerHTML = `
         <div class="w-full h-full flex flex-col items-center justify-start pt-4 px-5 md:px-12 screen-animate">
           <div class="w-full max-w-2xl space-y-3.5">
