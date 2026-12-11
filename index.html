@@ -639,6 +639,17 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       { day: '8', name: 'Ter' }
     ];
 
+    // Classifica itens VOD usando grupo, título e caminho real do stream (Xtream Codes).
+    function detectPlaylistItemType(group = '', title = '', url = '') {
+      const normalize = value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+      const g = normalize(group), t = normalize(title), u = normalize(url);
+      if (/(^|\\/)(series|serie|tvshows?)(\\/|$)/.test(u) || /\\b(s\\d{1,2}e\\d{1,2}|temporada|episodios?|episode)\\b/.test(t)) return 'series';
+      if (/(^|\\/)(movie|movies|filmes?|vod)(\\/|$)/.test(u)) return 'filmes';
+      if (/(serie|series|novela|dorama|turca|tv show|tvshow|temporada|episodio|anime)/.test(g)) return 'series';
+      if (/(filme|filmes|movie|movies|cinema|lancamento|longa metragem)/.test(g)) return 'filmes';
+      return 'canais';
+    }
+
     // =========================================================================
     // 2. PARSER M3U/M3U8 COMPLETO + CARREGAMENTO COM MÚLTIPLOS PROXIES CORS
     // =========================================================================
@@ -662,14 +673,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           const idMatch = line.match(/tvg-id="([^"]*)"/i);
           const group = groupMatch && groupMatch[1] ? groupMatch[1].trim().toUpperCase() : 'ABERTOS';
 
-          let type = 'canais';
-          const lowerGroup = group.toLowerCase();
-          const lowerTitle = title.toLowerCase();
-          if (/(filme|movie|cinema)/i.test(lowerGroup)) {
-            type = 'filmes';
-          } else if (/(serie|série|novela|dorama|season|tv show|tvshow)/i.test(lowerGroup) || /s\d{1,2}e\d{1,2}|temporada|epis[oó]dio/i.test(lowerTitle)) {
-            type = 'series';
-          }
+          let type = detectPlaylistItemType(group, title);
 
           pendingMeta = {
             id: (idMatch && idMatch[1] ? idMatch[1] + '-' : 'm3u-') + index + '-' + Math.random().toString(36).slice(2, 6),
@@ -695,9 +699,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
-            const streamPath = line.toLowerCase().split('?')[0];
-            if (streamPath.includes('/series/')) pendingMeta.type = 'series';
-            else if (streamPath.includes('/movie/')) pendingMeta.type = 'filmes';
+            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line);
             items.push(pendingMeta);
             pendingMeta = null;
           } else {
@@ -739,10 +741,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           const logoMatch = line.match(/tvg-logo="([^"]*)"/i), groupMatch = line.match(/group-title="([^"]*)"/i);
           const numMatch = line.match(/tvg-number="([^"]*)"/i), idMatch = line.match(/tvg-id="([^"]*)"/i);
           const group = groupMatch && groupMatch[1] ? groupMatch[1].trim().toUpperCase() : 'ABERTOS';
-          const lowerGroup = group.toLowerCase(), lowerTitle = title.toLowerCase();
-          let type = 'canais';
-          if (/(filme|movie|cinema)/i.test(lowerGroup)) type = 'filmes';
-          else if (/(serie|série|novela|dorama|season|tv show|tvshow)/i.test(lowerGroup) || /s\d{1,2}e\d{1,2}|temporada|epis[oó]dio/i.test(lowerTitle)) type = 'series';
+          let type = detectPlaylistItemType(group, title);
           pendingMeta = {
             id: (idMatch && idMatch[1] ? idMatch[1] + '-' : 'm3u-') + lineIndex + '-' + Math.random().toString(36).slice(2, 6),
             type, number: numMatch ? numMatch[1] : String(100 + items.length).padStart(3, '0'),
@@ -758,9 +757,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
-            const streamPath = line.toLowerCase().split('?')[0];
-            if (streamPath.includes('/series/')) pendingMeta.type = 'series';
-            else if (streamPath.includes('/movie/')) pendingMeta.type = 'filmes';
+            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line);
             items.push(pendingMeta); pendingMeta = null;
           }
           else items.push({
@@ -1036,7 +1033,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
       if (opts.catalogType) {
         catalogType = opts.catalogType;
-        selectedCategory = catalogType === 'canais' ? 'TODOS' : (catalogType === 'series' ? 'Continue assistindo' : 'Todos');
+        selectedCategory = catalogType === 'canais' ? 'TODOS' : 'Todos';
       }
 
       const isCatalog = screen === 'catalog';
