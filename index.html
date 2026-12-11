@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js"></script>
   <!-- QR gerado localmente no dispositivo; o token não é enviado a serviços de imagem. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- Fontes Inter & Outfit -->
@@ -901,8 +902,17 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         videoEl.onerror = () => { if (onError) onError(); };
         videoEl.load();
       };
+      const isTsHint = /\\.ts(?:$|[?#])/i.test(url) || /(?:output|format)=ts(?:&|$)/i.test(url);
       const isKnownFile = /\\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
       const isHlsHint = /\\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
+      if (isTsHint && typeof mpegts !== 'undefined' && mpegts.isSupported()) {
+        const tsPlayer = mpegts.createPlayer({ type: 'mpegts', url, isLive: true, enableStashBuffer: true });
+        tsPlayer.attachMediaElement(videoEl);
+        tsPlayer.on(mpegts.Events.ERROR, () => nativeFallback());
+        tsPlayer.load();
+        tsPlayer.play().catch(() => {});
+        return tsPlayer;
+      }
       if (typeof Hls !== 'undefined' && Hls.isSupported() && (!isKnownFile || isHlsHint)) {
         hlsObj = new Hls({ enableWorker: true, lowLatencyMode: true, maxBufferLength: 30 });
         hlsObj.loadSource(url);
