@@ -221,7 +221,7 @@
       </div>
     </div>
 
-    <!-- Pílula Central: Lista M3U Ativa + Botão Portal Web -->
+    <!-- Pílula Central: Lista M3U Ativa -->
     <div class="flex items-center gap-2">
       <button
         tabindex="0"
@@ -1452,10 +1452,23 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // -------------------------------------------------------------------------
     function renderVodGridScreen(container, type) {
       const isMovies = type === 'filmes';
-      const cats = isMovies ? MOVIES_CATEGORIES : SERIES_CATEGORIES;
       const pl = getActivePlaylist();
-      const items = (pl?.items || []).filter(i => i.type === type);
-      const baseList = items.length > 0 ? items : VOD_MOVIES_AND_SERIES.filter(i => i.type === type);
+      const baseList = (pl?.items || []).filter(i => i.type === type);
+      // As categorias vêm da lista ativa. Não exibir catálogos de demonstração
+      // quando a lista sincronizada não contém filmes ou séries.
+      const preset = isMovies ? MOVIES_CATEGORIES : SERIES_CATEGORIES;
+      const quickCats = preset.slice(0, 4);
+      const seen = new Set(quickCats.map(c => c.id.toLocaleLowerCase('pt-BR')));
+      const groupCounts = new Map();
+      for (const item of baseList) {
+        const group = String(item.category || '').trim();
+        if (group && group.toUpperCase() !== 'ABERTOS') groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
+      }
+      const groupCats = [...groupCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 120)
+        .filter(([group]) => !seen.has(group.toLocaleLowerCase('pt-BR')))
+        .map(([group]) => ({ id: group, label: group, hasArrow: true }));
+      const cats = [...quickCats, ...groupCats];
+      window._vodCategories = cats.map(c => c.id);
 
       let filtered = baseList;
       if (selectedCategory === 'Continue assistindo') {
@@ -1467,11 +1480,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           (i.category || '').toLowerCase() === selectedCategory.toLowerCase() ||
           (i.subCategories || []).some(s => s.toLowerCase() === selectedCategory.toLowerCase())
         );
-        filtered = byCat.length > 0 ? byCat : baseList;
+        filtered = byCat;
       }
 
       if (vodSearchQuery.trim()) {
-        filtered = baseList.filter(i => i.name.toLowerCase().includes(vodSearchQuery.toLowerCase()));
+        filtered = filtered.filter(i => i.name.toLowerCase().includes(vodSearchQuery.toLowerCase()));
       }
 
       filtered = [...filtered].sort((a, b) => {
@@ -1532,7 +1545,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           <!-- Corpo VOD -->
           <div class="relative z-10 flex-1 flex gap-4 px-5 md:px-8 pb-4 pt-1 overflow-hidden">
             <aside class="w-52 md:w-60 shrink-0 h-full overflow-y-auto no-scrollbar space-y-1.5 pr-1">
-              ${cats.map(cat => {
+              ${cats.map((cat, categoryIndex) => {
                 const active = selectedCategory === cat.id;
                 let count = baseList.length;
                 if (cat.id === 'Continue assistindo') count = baseList.filter(i => i.continueWatching).length;
@@ -1546,7 +1559,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 return `
                   <button
                     tabindex="0"
-                    onclick="selectedCategory = '${cat.id}'; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                    onclick="selectedCategory = window._vodCategories[${categoryIndex}]; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
                     class="tv-focusable w-full px-3.5 py-2 rounded-xl flex items-center justify-between text-left border-2 ${
                       active ? 'cat-pill-active border-white font-black' : 'bg-white/[0.04] hover:bg-white/10 border-transparent text-white/90 font-bold'
                     }">
@@ -1563,7 +1576,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             <section class="flex-1 h-full overflow-y-auto no-scrollbar pr-1">
               ${filtered.length === 0 ? `
                 <div class="w-full h-56 rounded-2xl bg-white/5 border border-white/10 flex flex-col items-center justify-center text-center p-6">
-                  <p class="text-base font-extrabold text-white">Nenhum título encontrado nesta categoria</p>
+                  <p class="text-base font-extrabold text-white">${baseList.length ? 'Nenhum título encontrado nesta categoria' : 'Esta lista não contém ' + (isMovies ? 'filmes' : 'séries') + ' identificados. Verifique as categorias e sincronize a lista.'}</p>
                   <button onclick="selectedCategory = 'Todos'; vodSearchQuery = ''; renderVodGridScreen(document.getElementById('app-main'), '${type}')" class="mt-3 px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-black cursor-pointer">Ver Todos</button>
                 </div>
               ` : `
@@ -2077,7 +2090,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       box.innerHTML = `
         <div class="flex items-center justify-between border-b border-white/15 pb-3">
           <div>
-            <span class="text-[10px] font-extrabold uppercase tracking-widest text-fuchsia-400">Portal GALAXSTREAM PRO</span>
+            <span class="text-[10px] font-extrabold uppercase tracking-widest text-fuchsia-400">Gerenciar listas IPTV</span>
             <h2 class="text-xl font-black text-white">Gerenciamento de listas IPTV</h2>
           </div>
 
