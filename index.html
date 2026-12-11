@@ -649,7 +649,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let pendingMeta = null;
 
       lines.forEach((rawLine, index) => {
-        if (items.length >= 5000) return;
+        if (items.length >= 100000) return;
         const line = rawLine.trim();
         if (!line) return;
 
@@ -665,9 +665,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           let type = 'canais';
           const lowerGroup = group.toLowerCase();
           const lowerTitle = title.toLowerCase();
-          if (lowerGroup.includes('filme') || lowerGroup.includes('movie') || lowerGroup.includes('vod') || lowerGroup.includes('cinema')) {
+          if (/(filme|movie|cinema)/i.test(lowerGroup)) {
             type = 'filmes';
-          } else if (lowerGroup.includes('serie') || lowerGroup.includes('série') || lowerGroup.includes('novela') || lowerGroup.includes('dorama') || /s\d{1,2}e\d{1,2}/i.test(lowerTitle)) {
+          } else if (/(serie|série|novela|dorama|season|tv show|tvshow)/i.test(lowerGroup) || /s\d{1,2}e\d{1,2}|temporada|epis[oó]dio/i.test(lowerTitle)) {
             type = 'series';
           }
 
@@ -695,6 +695,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
+            const streamPath = line.toLowerCase().split('?')[0];
+            if (streamPath.includes('/series/')) pendingMeta.type = 'series';
+            else if (streamPath.includes('/movie/')) pendingMeta.type = 'filmes';
             items.push(pendingMeta);
             pendingMeta = null;
           } else {
@@ -717,7 +720,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     // Parser incremental: evita carregar toda a M3U e todas as linhas simultaneamente na memória.
-    async function parseM3UResponse(response, maxItems = 3000) {
+    async function parseM3UResponse(response, maxItems = 100000) {
       if (!response || !response.ok || !response.body) throw new Error('O servidor não disponibilizou a transmissão da lista.');
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
@@ -738,8 +741,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           const group = groupMatch && groupMatch[1] ? groupMatch[1].trim().toUpperCase() : 'ABERTOS';
           const lowerGroup = group.toLowerCase(), lowerTitle = title.toLowerCase();
           let type = 'canais';
-          if (lowerGroup.includes('filme') || lowerGroup.includes('movie') || lowerGroup.includes('vod') || lowerGroup.includes('cinema')) type = 'filmes';
-          else if (lowerGroup.includes('serie') || lowerGroup.includes('série') || lowerGroup.includes('novela') || lowerGroup.includes('dorama') || /s\d{1,2}e\d{1,2}/i.test(lowerTitle)) type = 'series';
+          if (/(filme|movie|cinema)/i.test(lowerGroup)) type = 'filmes';
+          else if (/(serie|série|novela|dorama|season|tv show|tvshow)/i.test(lowerGroup) || /s\d{1,2}e\d{1,2}|temporada|epis[oó]dio/i.test(lowerTitle)) type = 'series';
           pendingMeta = {
             id: (idMatch && idMatch[1] ? idMatch[1] + '-' : 'm3u-') + lineIndex + '-' + Math.random().toString(36).slice(2, 6),
             type, number: numMatch ? numMatch[1] : String(100 + items.length).padStart(3, '0'),
@@ -753,7 +756,13 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             ]
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
-          if (pendingMeta) { pendingMeta.url = line; items.push(pendingMeta); pendingMeta = null; }
+          if (pendingMeta) {
+            pendingMeta.url = line;
+            const streamPath = line.toLowerCase().split('?')[0];
+            if (streamPath.includes('/series/')) pendingMeta.type = 'series';
+            else if (streamPath.includes('/movie/')) pendingMeta.type = 'filmes';
+            items.push(pendingMeta); pendingMeta = null;
+          }
           else items.push({
             id: 'm3u-direct-' + lineIndex, type: 'canais', number: String(200 + items.length),
             category: 'ABERTOS', subCategories: ['Todos', 'ABERTOS'],
@@ -940,12 +949,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
             });
             if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
-            items = await parseM3UResponse(streamed, 3000);
+            items = await parseM3UResponse(streamed, 100000);
           } else {
             const raw = /^\\s*#EXTM3U/i.test(remote.payload) || /^\\s*#EXTINF:/im.test(remote.payload)
               ? remote.payload
               : await fetchM3UWithCorsFallback(remote.payload);
-            items = parseM3UText(raw).slice(0, 3000);
+            items = parseM3UText(raw).slice(0, 100000);
           }
           if (!items.length) continue;
           const id = 'cloud-' + remote.id;
@@ -972,9 +981,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if (!videoEl || !url) return null;
       let hlsObj = null;
       let settled = false;
+      let fallbackStarted = false;
       const nativeFallback = () => {
-        if (settled) return;
-        settled = true;
+        if (fallbackStarted) return;
+        fallbackStarted = true;
         if (hlsObj) { hlsObj.destroy(); hlsObj = null; }
         videoEl.removeAttribute('src');
         videoEl.src = url;
@@ -1287,7 +1297,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               <!-- Barra Superior: Canais da Categoria + Controles Rápidos -->
               <div class="flex items-center justify-between gap-2 mb-2">
                 <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1">
-                  ${filtered.map(ch => `
+                  ${filtered.slice(0, Math.max(80, window._liveVisibleLimit || 80)).map(ch => `
                     <button
                       tabindex="0"
                       onclick="activeLiveChannelId = '${ch.id}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
@@ -1299,6 +1309,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                       ${ch.number} • ${ch.name}
                     </button>
                   `).join('')}
+                  ${filtered.length > Math.max(80, window._liveVisibleLimit || 80) ? `<button tabindex="0" onclick="window._liveVisibleLimit = (window._liveVisibleLimit || 80) + 80; renderLiveTvEpgScreen(document.getElementById('app-main'))" class="tv-focusable px-3 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap bg-purple-600 text-white">+ ${filtered.length - Math.max(80, window._liveVisibleLimit || 80)} canais</button>` : ''}
                 </div>
 
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -1550,7 +1561,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 </div>
               ` : `
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 p-1">
-                  ${filtered.map((item, idx) => `
+                  ${filtered.slice(0, Math.max(120, window._vodVisibleLimit || 120)).map((item, idx) => `
                     <button
                       ${idx === 0 ? 'data-default-focus="true"' : ''}
                       tabindex="0"
@@ -1564,6 +1575,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                     </button>
                   `).join('')}
                 </div>
+                ${filtered.length > Math.max(120, window._vodVisibleLimit || 120) ? `<button onclick="window._vodVisibleLimit = (window._vodVisibleLimit || 120) + 120; renderVodGridScreen(document.getElementById('app-main'), '${type}')" class="tv-focusable w-full my-4 py-3 rounded-xl bg-purple-600 text-white font-black text-sm">Carregar mais títulos (${Math.max(0, filtered.length - Math.max(120, window._vodVisibleLimit || 120))} restantes)</button>` : ''}
               `}
             </section>
           </div>
@@ -1910,7 +1922,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
         // Mantém itens VOD de demonstração se a lista importada tiver apenas canais ao vivo
         const hasVod = parsedItems.some(i => i.type === 'filmes' || i.type === 'series');
-        const finalItems = hasVod ? parsedItems.slice(0, 3000) : [...parsedItems.slice(0, 3000), ...VOD_MOVIES_AND_SERIES];
+        const finalItems = hasVod ? parsedItems.slice(0, 100000) : [...parsedItems.slice(0, 100000), ...VOD_MOVIES_AND_SERIES];
 
         const newPl = {
           id: 'pl-' + Date.now(),
@@ -2143,7 +2155,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           name,
           type: 'm3u',
           url,
-          items: [...parsed.slice(0, 3000), ...VOD_MOVIES_AND_SERIES]
+          items: [...parsed.slice(0, 100000), ...VOD_MOVIES_AND_SERIES]
         };
         appState.playlists.unshift(pushedPl);
         appState.activePlaylistId = pushedPl.id;
