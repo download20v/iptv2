@@ -983,52 +983,64 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function attachStreamToVideo(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
-      let hlsObj = null;
-      let settled = false;
-      let fallbackStarted = false;
-      let nativeRetries = 0;
-      let tsPlayer = null;
-      const nativeFallback = () => {
-        if (fallbackStarted) return;
-        fallbackStarted = true;
-        if (hlsObj) { hlsObj.destroy(); hlsObj = null; }
-        if (tsPlayer) { try { tsPlayer.destroy(); } catch (_) {} tsPlayer = null; }
-        videoEl.removeAttribute('src');
-        videoEl.src = url;
-        videoEl.onloadeddata = () => { videoEl.play().catch(() => {}); if (onReady) onReady(); };
-        videoEl.onerror = () => { if (nativeRetries++ < 2 && videoEl.isConnected && videoEl.getAttribute('src') === url) { videoEl.load(); videoEl.play().catch(() => {}); } else if (onError) onError(); };
-        videoEl.load();
+      const live = catalogType === 'canais';
+      const mode = live ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
+      const hls = typeof Hls !== 'undefined' && Hls.isSupported();
+      const ts = typeof mpegts !== 'undefined' && mpegts.isSupported();
+      const nativeHls = !!videoEl.canPlayType('application/vnd.apple.mpegurl');
+      const hintHls = /\.m3u8?(?:$|[?#])|(?:format|type|output)=m3u8?/i.test(url);
+      const hintTs = /\.ts(?:$|[?#])|(?:format|output)=ts(?:&|$)/i.test(url);
+      const hintFlv = /\.flv(?:$|[?#])/i.test(url);
+      const file = /\.(mp4|m4v|webm|mp3|aac|m4a|ogg|ogv|mov|mkv)(?:$|[?#])/i.test(url);
+      let order = hintHls ? (nativeHls ? ['native','hls','ts'] : ['hls','native','ts']) :
+        hintTs || hintFlv ? ['ts','native','hls'] : file ? ['native','hls','ts'] :
+        live ? ['native','hls','ts'] : ['native','hls','ts'];
+      if (mode === 'native') order = ['native'];
+      order = order.filter(x => x === 'native' || (x === 'hls' ? hls : ts));
+      let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
+      const play=()=>{try{const p=videoEl.play();if(p&&p.catch)p.catch(()=>{});}catch(_){}};
+      const clean=()=>{
+        generation++; clearTimeout(timer); clearInterval(watchdog);
+        videoEl.removeEventListener('playing',playing); videoEl.removeEventListener('loadeddata',loaded); videoEl.removeEventListener('error',failed);
+        if(engine){try{engine.destroy();}catch(_){} engine=null;}
+        try{videoEl.pause();videoEl.removeAttribute('src');videoEl.load();}catch(_){}
       };
-      const playerMode = catalogType === 'canais' ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
-      if (playerMode === 'native') { nativeFallback(); return null; }
-      const isTsHint = /\.ts(?:$|[?#])/i.test(url) || /(?:output|format)=ts(?:&|$)/i.test(url);
-      const isKnownFile = /\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
-      const isHlsHint = /\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
-      if (isTsHint && typeof mpegts !== 'undefined' && mpegts.isSupported()) {
-        tsPlayer = mpegts.createPlayer({ type: 'mpegts', url, isLive: true, enableStashBuffer: true });
-        tsPlayer.attachMediaElement(videoEl);
-        tsPlayer.on(mpegts.Events.ERROR, () => nativeFallback());
-        videoEl.onloadeddata = () => { if (onReady) onReady(); };
-        tsPlayer.load();
-        tsPlayer.play().catch(() => {});
-        return tsPlayer;
+      function playing(){loaded();}
+      function loaded(){if(stopped)return;clearTimeout(timer);if(!ready){ready=true;if(onReady)onReady();}play();}
+      function failed(){advance();}
+      function advance(){
+        if(stopped)return;
+        clean();
+        if(!videoEl.isConnected){stopped=true;return;}
+        if(index>=order.length){if(!live || round++>=1){stopped=true;if(onError)onError();return;}index=0;}
+        const token=generation;
+        timer=setTimeout(()=>{if(!stopped&&token===generation)start();},round?1200:100);
       }
-      if (typeof Hls !== 'undefined' && Hls.isSupported() && (!isKnownFile || isHlsHint)) {
-        hlsObj = new Hls({ enableWorker: true, lowLatencyMode: true, maxBufferLength: 30 });
-        hlsObj.loadSource(url);
-        hlsObj.attachMedia(videoEl);
-        hlsObj.on(Hls.Events.MANIFEST_PARSED, () => {
-          settled = true;
-          videoEl.play().catch(() => {});
-          if (onReady) onReady();
-        });
-        hlsObj.on(Hls.Events.ERROR, (ev, data) => {
-          if (data.fatal) nativeFallback();
-        });
-      } else {
-        nativeFallback();
+      function start(){
+        if(stopped)return;
+        if(!videoEl.isConnected){stopped=true;return;}
+        const kind=order[index++], token=++generation;
+        ready=false;lastTime=-1;stalled=0;recovery=0;
+        const valid=()=>!stopped&&generation===token;
+        videoEl.addEventListener('playing',playing);videoEl.addEventListener('loadeddata',loaded);videoEl.addEventListener('error',failed);
+        timer=setTimeout(()=>{if(valid()&&!ready)advance();},18000);
+        if(live)watchdog=setInterval(()=>{if(!valid()||!ready||videoEl.paused)return;const t=videoEl.currentTime;if(Math.abs(t-lastTime)<0.05)stalled++;else stalled=0;lastTime=t;if(stalled>=4)advance();},4000);
+        try{
+          if(kind==='hls'){
+            const p=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:25,backBufferLength:15,manifestLoadingMaxRetry:2,fragLoadingMaxRetry:3});
+            engine=p;
+            p.on(Hls.Events.MEDIA_ATTACHED,()=>{if(valid())p.loadSource(url);});
+            p.on(Hls.Events.MANIFEST_PARSED,()=>{if(valid())play();});
+            p.on(Hls.Events.ERROR,(_,d)=>{if(!valid()||!d.fatal)return;if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
+            p.attachMedia(videoEl);
+          }else if(kind==='ts'){
+            const p=mpegts.createPlayer({type:hintFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:384,liveBufferLatencyChasing:live,autoCleanupSourceBuffer:true});
+            engine=p;p.on(mpegts.Events.ERROR,()=>{if(valid())advance();});p.attachMediaElement(videoEl);p.load();play();
+          }else{videoEl.src=url;videoEl.load();play();}
+        }catch(_){if(valid())advance();}
       }
-      return hlsObj;
+      start();
+      return {destroy(){if(!stopped){stopped=true;clean();}}};
     }
 
     // =========================================================================
@@ -1428,7 +1440,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         miniVideo,
         currentChannel.url,
         () => {
-          if (statusLabel) statusLabel.textContent = 'AO VIVO • HD';
+          if (statusLabel) statusLabel.textContent = 'AO VIVO';
         },
         () => {
           if (statusLabel) statusLabel.textContent = 'Stream Indisponível';
