@@ -890,29 +890,33 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function attachStreamToVideo(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
       let hlsObj = null;
-
-      if (typeof Hls !== 'undefined' && Hls.isSupported() && (url.includes('.m3u8') || url.includes('m3u'))) {
-        hlsObj = new Hls({ enableWorker: true, lowLatencyMode: true });
+      let settled = false;
+      const nativeFallback = () => {
+        if (settled) return;
+        settled = true;
+        if (hlsObj) { hlsObj.destroy(); hlsObj = null; }
+        videoEl.removeAttribute('src');
+        videoEl.src = url;
+        videoEl.onloadeddata = () => { videoEl.play().catch(() => {}); if (onReady) onReady(); };
+        videoEl.onerror = () => { if (onError) onError(); };
+        videoEl.load();
+      };
+      const isKnownFile = /\\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
+      const isHlsHint = /\\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
+      if (typeof Hls !== 'undefined' && Hls.isSupported() && (!isKnownFile || isHlsHint)) {
+        hlsObj = new Hls({ enableWorker: true, lowLatencyMode: true, maxBufferLength: 30 });
         hlsObj.loadSource(url);
         hlsObj.attachMedia(videoEl);
         hlsObj.on(Hls.Events.MANIFEST_PARSED, () => {
+          settled = true;
           videoEl.play().catch(() => {});
           if (onReady) onReady();
         });
         hlsObj.on(Hls.Events.ERROR, (ev, data) => {
-          if (data.fatal) {
-            if (onError) onError();
-          }
+          if (data.fatal) nativeFallback();
         });
       } else {
-        videoEl.src = url;
-        videoEl.onloadeddata = () => {
-          videoEl.play().catch(() => {});
-          if (onReady) onReady();
-        };
-        videoEl.onerror = () => {
-          if (onError) onError();
-        };
+        nativeFallback();
       }
       return hlsObj;
     }
