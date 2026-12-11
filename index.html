@@ -280,10 +280,7 @@
       <span id="footer-license-status" class="text-emerald-300 font-extrabold tracking-wide">Ativado</span>
     </div>
 
-    <div class="text-center truncate max-w-full">
-      <span class="text-white/80">Página da web: </span>
-      <button onclick="openWebPortalDrawer()" class="text-white font-extrabold underline hover:text-purple-200 cursor-pointer">Portal GALAXSTREAM PRO</button>
-    </div>
+
 
     <div class="flex flex-col sm:items-end text-right leading-tight">
       <div>Chave do dispositivo: <span id="footer-device-key" class="font-extrabold text-white">Não configurada</span></div>
@@ -1743,8 +1740,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             </section>
           </div>
         </div>
-            renderWebPortalModalContent();
 `;
+      renderWebPortalModalContent();
     }
 
     function activateAndOpenPlaylist(plId) {
@@ -2174,12 +2171,7 @@ function renderGeneralSettings(container) {
       if (keyField) keyField.value = appState.deviceKey || '';
     }
 
-    function openWebPortalDrawer() {
-      const m = document.getElementById('web-portal-modal');
-      m.classList.remove('hidden');
-      m.classList.add('flex');
-      renderWebPortalModalContent();
-    }
+    function openWebPortalDrawer() { navigateTo('lists'); }
 
     function closeWebPortalDrawer() {
       const m = document.getElementById('web-portal-modal');
