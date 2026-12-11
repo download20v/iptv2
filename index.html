@@ -989,14 +989,17 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let hlsObj = null;
       let settled = false;
       let fallbackStarted = false;
+      let nativeRetries = 0;
+      let tsPlayer = null;
       const nativeFallback = () => {
         if (fallbackStarted) return;
         fallbackStarted = true;
         if (hlsObj) { hlsObj.destroy(); hlsObj = null; }
+        if (tsPlayer) { try { tsPlayer.destroy(); } catch (_) {} tsPlayer = null; }
         videoEl.removeAttribute('src');
         videoEl.src = url;
         videoEl.onloadeddata = () => { videoEl.play().catch(() => {}); if (onReady) onReady(); };
-        videoEl.onerror = () => { if (onError) onError(); };
+        videoEl.onerror = () => { if (nativeRetries++ < 2 && videoEl.isConnected && videoEl.getAttribute('src') === url) { videoEl.load(); videoEl.play().catch(() => {}); } else if (onError) onError(); };
         videoEl.load();
       };
       const playerMode = catalogType === 'canais' ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
@@ -1005,9 +1008,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const isKnownFile = /\.(mp4|m4v|webm|mp3|aac|m4a)(?:$|[?#])/i.test(url);
       const isHlsHint = /\.m3u8?(?:$|[?#])/i.test(url) || /(?:format|type|output)=m3u8?/i.test(url);
       if (isTsHint && typeof mpegts !== 'undefined' && mpegts.isSupported()) {
-        const tsPlayer = mpegts.createPlayer({ type: 'mpegts', url, isLive: true, enableStashBuffer: true });
+        tsPlayer = mpegts.createPlayer({ type: 'mpegts', url, isLive: true, enableStashBuffer: true });
         tsPlayer.attachMediaElement(videoEl);
         tsPlayer.on(mpegts.Events.ERROR, () => nativeFallback());
+        videoEl.onloadeddata = () => { if (onReady) onReady(); };
         tsPlayer.load();
         tsPlayer.play().catch(() => {});
         return tsPlayer;
@@ -1215,7 +1219,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function renderLiveTvEpgScreen(container) {
       const pl = getActivePlaylist();
       const allChannels = (pl?.items || []).filter(i => i.type === 'canais');
-      const channels = allChannels.length > 0 ? allChannels : initialParsedM3U;
+      const channels = allChannels;
+      if (!channels.length) { container.innerHTML = '<div class="p-8 text-white"><h2 class="text-xl font-bold">Nenhum canal na lista ativa</h2><button class="tv-focusable p-4" onclick="navigateTo(\'lists\')">Gerenciar listas</button><button class="tv-focusable p-4" onclick="navigateTo(\'home\')">Voltar</button></div>'; return; }
 
       // Gera categorias dinamicamente a partir da playlist ativa + categorias principais
       const dynamicGroupsMap = new Map();
@@ -1245,9 +1250,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         filtered = channels.filter(c => c.favorite);
       } else if (selectedCategory !== 'TODOS') {
         const byCat = channels.filter(c => (c.category || '').toUpperCase() === selectedCategory.toUpperCase());
-        if (byCat.length > 0) filtered = byCat;
+        filtered = byCat;
       }
-      if (!filtered.length) filtered = channels;
+      if (!filtered.length) { container.innerHTML = '<div class="p-8 text-white"><p>Nenhum canal nesta categoria.</p><button class="tv-focusable p-4" onclick="navigateTo(\'catalog\',{catalogType:\'canais\'})">Ver todos os canais</button><button class="tv-focusable p-4" onclick="navigateTo(\'home\')">Voltar</button></div>'; return; }
 
       const currentChannel = filtered.find(c => c.id === activeLiveChannelId) || filtered[0];
       activeLiveChannelId = currentChannel.id;
@@ -2032,6 +2037,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajustes do player'];
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
+      appState.showMatches = tvPrefs.sports;
       const ticker = document.getElementById('sports-ticker');
       if(ticker) ticker.style.display = tvPrefs.sports ? '' : 'none';
       document.documentElement.dir = tvPrefs.rtl ? 'rtl' : 'ltr';
@@ -2094,7 +2100,7 @@ function renderGeneralSettings(container) {
             <button
               data-default-focus="true"
               tabindex="0"
-              onclick="appState.showMatches = !appState.showMatches; renderSettingsScreen(document.getElementById('app-main'))"
+              onclick="setTvPref('sports', !tvPrefs.sports)"
               class="tv-focusable w-full p-4 rounded-2xl bg-slate-950/80 border-2 border-white/20 flex items-center justify-between text-left">
               <div>
                 <div class="text-base font-extrabold text-white">Exibir "Próximos jogos" na página inicial</div>
