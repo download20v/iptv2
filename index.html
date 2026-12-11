@@ -225,13 +225,6 @@
         <span id="header-active-playlist" class="font-extrabold text-white">Lista Demo Galax M3U</span>
       </button>
 
-      <button
-        tabindex="0"
-        onclick="openWebPortalDrawer()"
-        class="tv-focusable flex items-center gap-1.5 bg-fuchsia-600/85 hover:bg-fuchsia-500 border border-white/35 px-3.5 py-1.5 rounded-full text-xs font-extrabold text-white shadow-lg">
-        <span>🌐</span>
-        <span>Portal Web</span>
-      </button>
     </div>
 
     <!-- Botões Topo Direito: Configurações e Sincronizar -->
@@ -1644,7 +1637,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // -------------------------------------------------------------------------
     function renderListsScreen(container) {
       container.innerHTML = `
-        <div class="w-full h-full flex flex-col items-center justify-start pt-4 px-5 md:px-12 screen-animate">
+        <div class="w-full h-full overflow-y-auto no-scrollbar flex flex-col items-center justify-start pt-4 px-5 md:px-12 pb-8 screen-animate">
           <div class="w-full max-w-3xl">
             <div class="flex items-center justify-between mb-5">
               <div class="flex items-center gap-3">
@@ -1700,6 +1693,17 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 `;
               }).join('')}
             </div>
+
+            <!-- Portal Web incorporado à aba Lista -->
+            <section id="web-portal-inline" class="mt-6 mb-8 p-4 md:p-5 rounded-2xl bg-slate-950/85 border-2 border-fuchsia-400/30 shadow-xl space-y-4">
+              <div class="flex items-center gap-3 border-b border-white/10 pb-3">
+                <span class="text-2xl">🌐</span>
+                <div>
+                  <h2 class="text-lg md:text-xl font-black text-white">Portal Web GALAXSTREAM PRO</h2>
+                  <p class="text-xs text-purple-200/75">Envie listas, consulte as listas vinculadas e veja a identificação deste dispositivo.</p>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       `;
@@ -2026,16 +2030,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               </span>
             </button>
 
-            <button
-              tabindex="0"
-              onclick="openWebPortalDrawer()"
-              class="tv-focusable w-full p-4 rounded-2xl bg-slate-950/80 border-2 border-white/20 flex items-center justify-between text-left">
-              <div>
-                <div class="text-base font-extrabold text-white">Abrir Portal Web (Portal GALAXSTREAM PRO)</div>
-                <div class="text-xs text-purple-200/70">Gerenciar listas remotamente, ativar licença e sincronizar com a TV</div>
-              </div>
-              <span class="text-sm font-black text-fuchsia-400">Abrir →</span>
-            </button>
           </div>
         </div>
       `;
@@ -2059,7 +2053,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     function renderWebPortalModalContent() {
-      const box = document.getElementById('web-portal-modal-box');
+      const box = document.getElementById('web-portal-inline') || document.getElementById('web-portal-modal-box');
       if (!box) return;
 
       box.innerHTML = `
