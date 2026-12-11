@@ -1219,12 +1219,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function renderLiveTvEpgScreen(container) {
       const pl = getActivePlaylist();
       const allChannels = (pl?.items || []).filter(i => i.type === 'canais');
-      const channels = allChannels;
+      const channels = allChannels.filter(isVisibleCategory);
       if (!channels.length) { container.innerHTML = '<div class="p-8 text-white"><h2 class="text-xl font-bold">Nenhum canal na lista ativa</h2><button class="tv-focusable p-4" onclick="navigateTo(\'lists\')">Gerenciar listas</button><button class="tv-focusable p-4" onclick="navigateTo(\'home\')">Voltar</button></div>'; return; }
 
       // Gera categorias dinamicamente a partir da playlist ativa + categorias principais
       const dynamicGroupsMap = new Map();
-      ['AGENDA ESPORTIVA', '4K UHD', 'ABERTOS', 'GLOBOS', 'DOCUMENTÁRIOS'].forEach(g => dynamicGroupsMap.set(g, 0));
+      // Exibir somente grupos presentes na lista ativa.
       channels.forEach(ch => {
         const g = (ch.category || 'ABERTOS').toUpperCase();
         dynamicGroupsMap.set(g, (dynamicGroupsMap.get(g) || 0) + 1);
@@ -1461,7 +1461,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function renderVodGridScreen(container, type) {
       const isMovies = type === 'filmes';
       const pl = getActivePlaylist();
-      const baseList = (pl?.items || []).filter(i => i.type === type);
+      const baseList = (pl?.items || []).filter(i => i.type === type && isVisibleCategory(i));
       // As categorias vêm da lista ativa. Não exibir catálogos de demonstração
       // quando a lista sincronizada não contém filmes ou séries.
       const preset = isMovies ? MOVIES_CATEGORIES : SERIES_CATEGORIES;
@@ -2035,6 +2035,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     const tvPrefs = (() => { try { return Object.assign({ theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
     let settingsSection = 0;
     const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajustes do player'];
+    function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
+    function isVisibleCategory(item) {
+      const pl = getActivePlaylist();
+      const hidden = (tvPrefs.hiddenGroups || {})[String(pl && pl.id || '')] || [];
+      return !hidden.includes(categoryKey(item));
+    }
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
       appState.showMatches = tvPrefs.sports;
@@ -2067,9 +2073,27 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
       else if(settingsSection===15){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
       else if(settingsSection===17){note('Player de canais');option('Automático (HLS / MPEG-TS)','livePlayer','auto');option('HTML5 do navegador','livePlayer','native');note('Player de filmes e séries');option('Automático','vodPlayer','auto');option('HTML5 do navegador','vodPlayer','native');note('O player nativo do sistema da TV exige integração específica com o fabricante.');}
+      else if(settingsSection===4){
+        const pl=getActivePlaylist();
+        const id=String(pl && pl.id || '');
+        const groups=[...new Set(((pl && pl.items)||[]).map(categoryKey))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+        const hidden=(tvPrefs.hiddenGroups||{})[id]||[];
+        note('Exiba ou oculte categorias da lista ativa. Esta opção não é controle parental.');
+        if(!groups.length) note('Nenhuma categoria disponível.');
+        const search=document.createElement('input');search.className='tv-focusable w-full p-3 mb-3 bg-slate-900 border rounded';search.placeholder='Buscar categoria';panel.appendChild(search);
+        const list=document.createElement('div');panel.appendChild(list);
+        const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{
+          const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 mb-2 rounded bg-white/10';b.textContent=(hidden.includes(g)?'Oculta — ':'Visível — ')+g;
+          b.onclick=()=>{const next=hidden.includes(g)?hidden.filter(x=>x!==g):[...hidden,g];setTvPref('hiddenGroups',Object.assign({},tvPrefs.hiddenGroups,{[id]:next}));};list.appendChild(b);
+        });};search.oninput=draw;draw();
+      }
       else if(settingsSection===2){note('Português (Brasil). Outros idiomas ainda não disponíveis.');}
       else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
-      else if(settingsSection===8){note('A limpeza de dados não está disponível nesta versão. Preserve a identificação e o pareamento da TV.');}
+      else if(settingsSection===8){
+        note('Limpa somente o cache HTTP gerenciado pelo aplicativo, quando disponível. Não apaga listas, identificação ou licenças.');
+        const b=document.createElement('button');b.className='tv-focusable p-3 rounded bg-white/10';b.textContent='Limpar cache do aplicativo';
+        b.onclick=async()=>{try{if(!('caches' in window)){showToast('Cache gerenciado indisponível neste navegador.','info');return;}const keys=(await caches.keys()).filter(k=>/^galaxstream[-_]/i.test(k));await Promise.all(keys.map(k=>caches.delete(k)));showToast(keys.length?'Cache limpo.':'Nenhum cache gerenciado encontrado.','info');}catch(e){showToast('Não foi possível limpar o cache.','error');}};panel.appendChild(b);
+      }
       else if(settingsSection===16){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
     }
