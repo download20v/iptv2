@@ -2042,7 +2042,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     
     const tvPrefs = (() => { try { return Object.assign({ theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
     let settingsSection = 0;
-    const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajustes do player'];
+    const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajuste do player'];
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
     function isVisibleCategory(item) {
       const pl = getActivePlaylist();
@@ -2092,7 +2092,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
       else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
       else if(settingsSection===15){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
-      else if(settingsSection===17){note('Player de canais');option('Automático (HLS / MPEG-TS)','livePlayer','auto');option('HTML5 do navegador','livePlayer','native');note('Player de filmes e séries');option('Automático','vodPlayer','auto');option('HTML5 do navegador','vodPlayer','native');note('O player nativo do sistema da TV exige integração específica com o fabricante.');}
+      else if(settingsSection===17){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
       else if(settingsSection===4){
         const pl=getActivePlaylist();
         const id=String(pl && pl.id || '');
@@ -2132,7 +2132,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const b=document.createElement('button');b.className='tv-focusable p-3 rounded bg-white/10';b.textContent='Limpar cache do aplicativo';
         b.onclick=async()=>{try{if(!('caches' in window)){showToast('Cache gerenciado indisponível neste navegador.','info');return;}const keys=(await caches.keys()).filter(k=>/^galaxstream[-_]/i.test(k));await Promise.all(keys.map(k=>caches.delete(k)));showToast(keys.length?'Cache limpo.':'Nenhum cache gerenciado encontrado.','info');}catch(e){showToast('Não foi possível limpar o cache.','error');}};panel.appendChild(b);
       }
-      else if(settingsSection===3){option('Automático','livePlayer','auto');option('HTML5 do navegador','livePlayer','native');note('O formato original da URL é preservado.');}
+      else if(settingsSection===3){note('O formato original da URL é preservado. Para escolher o mecanismo de reprodução, acesse Ajuste do player.');}
       else if(settingsSection===16){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
     }
