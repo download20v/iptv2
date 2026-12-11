@@ -1615,6 +1615,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       window._vodList = filtered;
     }
 
+    function seriesEpisodes(item){
+      const pattern=/\bS(\d+)\s*E(\d+)\b/i;
+      const title=String(item.name||'');if(!pattern.test(title))return [item];
+      const base=title.replace(pattern,'').trim().toLowerCase();
+      return ((getActivePlaylist()||{}).items||[]).filter(x=>x.type==='series'&&isVisibleCategory(x)&&pattern.test(x.name)&&x.name.replace(pattern,'').trim().toLowerCase()===base).sort((a,b)=>{const x=a.name.match(pattern),y=b.name.match(pattern);return Number(x[1])-Number(y[1])||Number(x[2])-Number(y[2]);});
+    }
     function renderVodDetailsModal(item, type) {
       const isSeries = item.type === 'series';
       return `
@@ -1630,18 +1636,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 ${isSeries ? `
                   <div class="mt-4 space-y-2">
                     <div class="flex gap-2 overflow-x-auto no-scrollbar">
-                      ${Array.from({ length: item.seasons || 1 }, (_, s) => `
-                        <button onclick="selectedSeason = ${s + 1}; renderVodGridScreen(document.getElementById('app-main'), '${type}')" class="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer ${selectedSeason === s + 1 ? 'bg-white text-slate-950' : 'bg-white/10 text-white'}">
-                          Temporada ${s + 1}
-                        </button>
-                      `).join('')}
+                      ${[selectedSeason].map(s => '<span class="text-xs">Episódios disponíveis na lista</span>').join('')}
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      ${[1, 2, 3, 4].map(ep => `
-                        <button onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer([{ name: 'T0${selectedSeason}E0${ep} - ${item.name}', category: '${item.category}', url: '${item.url}' }], 0)" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-left text-xs font-bold text-white cursor-pointer">
-                          ▶ Episódio ${ep} — ${item.name}
-                        </button>
-                      `).join('')}
+                      ${seriesEpisodes(item).map((ep,i)=>`<button class="tv-focusable p-3 rounded bg-white/10 text-left" onclick="openFullscreenPlayer(seriesEpisodes(selectedVodItem),${i})">▶ Episódio ${i+1}</button>`).join('')}
                     </div>
                   </div>
                 ` : ''}
@@ -1649,7 +1647,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
               <div class="flex flex-wrap items-center gap-3 mt-6 pt-4 border-t border-white/15">
                 <button
-                  onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer([selectedVodItem], 0)"
+                  onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer(selectedVodItem.type === 'series' ? seriesEpisodes(selectedVodItem) : [selectedVodItem], 0)"
                   class="px-6 py-3 rounded-2xl bg-white text-slate-950 font-black text-sm cursor-pointer shadow-lg">
                   ▶ Assistir Agora
                 </button>
@@ -2039,8 +2037,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function isVisibleCategory(item) {
       const pl = getActivePlaylist();
       const hidden = (tvPrefs.hiddenGroups || {})[String(pl && pl.id || '')] || [];
-      return !hidden.includes(categoryKey(item));
+      return !hidden.includes(categoryKey(item)) && !isParentalBlocked(item);
     }
+    let parentalUnlocked=false;
+    function isParentalBlocked(item){return !!tvPrefs.pinHash && !parentalUnlocked && (tvPrefs.lockedGroups||[]).includes(categoryKey(item));}
+    async function pinDigest(pin,salt){const data=new TextEncoder().encode(salt+':'+pin);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');}
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
       appState.showMatches = tvPrefs.sports;
@@ -2087,6 +2088,18 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           b.onclick=()=>{const next=hidden.includes(g)?hidden.filter(x=>x!==g):[...hidden,g];setTvPref('hiddenGroups',Object.assign({},tvPrefs.hiddenGroups,{[id]:next}));};list.appendChild(b);
         });};search.oninput=draw;draw();
       }
+      else if(settingsSection===7){
+        note('Proteção local nesta instalação. Categorias bloqueadas ficam ocultas até desbloquear com PIN.');
+        const field=(label)=>{const e=document.createElement('input');e.type='password';e.inputMode='numeric';e.maxLength=6;e.placeholder=label;e.className='tv-focusable block w-full p-3 mb-2 bg-slate-900 rounded border';panel.appendChild(e);return e;};
+        const old=field(tvPrefs.pinHash?'PIN atual':'Novo PIN (4 a 6 dígitos)');
+        const next=tvPrefs.pinHash?field('Novo PIN (para alterar)'):field('Confirme o PIN');
+        const button=(label,fn)=>{const b=document.createElement('button');b.className='tv-focusable block w-full p-3 mb-2 rounded bg-white/10';b.textContent=label;b.onclick=async()=>{try{await fn();}catch(e){showToast('Operação indisponível ou PIN inválido.','error');}};panel.appendChild(b);};
+        const verify=async()=>{if(!tvPrefs.pinHash||await pinDigest(old.value,tvPrefs.pinSalt)!==tvPrefs.pinHash)throw Error('PIN');};
+        button(tvPrefs.pinHash?'Alterar PIN':'Criar PIN',async()=>{if(tvPrefs.pinHash)await verify();else if(old.value!==next.value)throw Error('PIN');if(!/^\d{4,6}$/.test(next.value))throw Error('PIN');const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');tvPrefs.pinSalt=salt;parentalUnlocked=true;setTvPref('pinHash',await pinDigest(next.value,salt));});
+        if(tvPrefs.pinHash){button('Desbloquear categorias',async()=>{await verify();parentalUnlocked=true;renderSettingsScreen(container);});button('Bloquear agora',()=>{parentalUnlocked=false;renderSettingsScreen(container);});}
+        if(parentalUnlocked&&tvPrefs.pinHash){const groups=[...new Set(((getActivePlaylist()||{}).items||[]).map(categoryKey))].sort();const search=document.createElement('input');search.placeholder='Buscar categoria para bloquear';search.className='tv-focusable w-full p-3 bg-slate-900';panel.appendChild(search);const list=document.createElement('div');panel.appendChild(list);const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{const locked=tvPrefs.lockedGroups||[];const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 bg-white/10 mb-1';b.textContent=(locked.includes(g)?'Bloqueada: ':'Liberada: ')+g;b.onclick=()=>setTvPref('lockedGroups',locked.includes(g)?locked.filter(x=>x!==g):[...locked,g]);list.appendChild(b);});};search.oninput=draw;draw();}
+      }
+      else if(settingsSection===14){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
       else if(settingsSection===2){note('Português (Brasil). Outros idiomas ainda não disponíveis.');}
       else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
       else if(settingsSection===8){
@@ -2266,8 +2279,9 @@ function renderGeneralSettings(container) {
     // 6. PLAYER TELA CHEIA & CONTROLE REMOTO (D-PAD + MOUSE + TOQUE)
     // =========================================================================
     function openFullscreenPlayer(list, index) {
-      fullPlaylistQueue = list && list.length ? list : initialParsedM3U;
-      fullPlaylistIndex = Math.max(0, index);
+      fullPlaylistQueue = (list || []).filter(i=>!isParentalBlocked(i));
+      if(!fullPlaylistQueue.length){showToast('Nenhum conteúdo disponível.','error');return;}
+      fullPlaylistIndex = Math.max(0, Math.min(index,fullPlaylistQueue.length-1));
 
       const overlay = document.getElementById('video-player-overlay');
       overlay.classList.remove('hidden');
@@ -2278,7 +2292,7 @@ function renderGeneralSettings(container) {
 
     function loadFullscreenIndex(idx) {
       const item = fullPlaylistQueue[idx];
-      if (!item) return;
+      if (!item || isParentalBlocked(item)) return;
       document.getElementById('player-title').textContent = item.name;
       document.getElementById('player-badge').textContent = item.category || 'AO VIVO / M3U';
 
@@ -2292,6 +2306,7 @@ function renderGeneralSettings(container) {
 
       const video = document.getElementById('tv-video-element');
       video.muted = false;
+      video.onended=()=>{if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
       fullHls = attachStreamToVideo(
         video,
         item.url,
@@ -2320,6 +2335,9 @@ function renderGeneralSettings(container) {
     function closePlayer() {
       const overlay = document.getElementById('video-player-overlay');
       const video = document.getElementById('tv-video-element');
+      video.onended=null;
+      video.onerror=null;
+      video.onloadeddata=null;
       video.pause();
       video.removeAttribute('src');
       video.load();
