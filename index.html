@@ -863,9 +863,20 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         let imported = 0;
         for (const remote of (data.playlists || [])) {
           if (!remote.payload) continue;
-          const raw = /^\s*#EXTM3U/i.test(remote.payload) || /^\s*#EXTINF:/im.test(remote.payload)
-            ? remote.payload
-            : await fetchM3UWithCorsFallback(remote.payload);
+          let raw;
+          if (remote.payload.startsWith('#GALAXSTREAM_SOURCE:')) {
+            const streamed = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/playlists/stream', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
+              body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
+            });
+            if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
+            raw = await streamed.text();
+          } else {
+            raw = /^\s*#EXTM3U/i.test(remote.payload) || /^\s*#EXTINF:/im.test(remote.payload)
+              ? remote.payload
+              : await fetchM3UWithCorsFallback(remote.payload);
+          }
           const items = parseM3UText(raw).slice(0, 3000);
           if (!items.length) continue;
           const id = 'cloud-' + remote.id;
