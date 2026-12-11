@@ -1,0 +1,2234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GALAXSTREAM PRO — Prévia Web Interativa</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <!-- QR gerado localmente no dispositivo; o token não é enviado a serviços de imagem. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Fontes Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #0b1033;
+      color: #ffffff;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    input, textarea, select {
+      user-select: text;
+    }
+
+    /* Fundo gradiente vibrante azul profundo (#0b1033), roxo (#2a0845, #4b1069) e magenta escuro */
+    .galax-home-bg {
+      background:
+        radial-gradient(circle at 18% 58%, rgba(59, 30, 224, 0.88) 0%, rgba(11, 16, 51, 0.72) 34%, transparent 60%),
+        radial-gradient(circle at 52% 40%, rgba(173, 35, 178, 0.8) 0%, rgba(75, 16, 105, 0.55) 38%, transparent 65%),
+        radial-gradient(circle at 86% 22%, rgba(42, 8, 69, 0.85) 0%, rgba(11, 16, 51, 0.96) 60%),
+        linear-gradient(135deg, #0b1033 0%, #2a0845 48%, #4b1069 100%);
+      position: relative;
+    }
+
+    .galax-home-bg::before {
+      content: "";
+      position: absolute;
+      inset: -10%;
+      background:
+        radial-gradient(ellipse 42% 58% at 24% 66%, rgba(82, 46, 248, 0.52) 0%, rgba(18, 9, 78, 0.82) 56%, transparent 72%),
+        radial-gradient(ellipse 38% 48% at 54% 44%, rgba(210, 52, 194, 0.45) 0%, transparent 68%);
+      filter: blur(22px);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Fundo escuro estrelado/festivo das telas Canais, Filmes e Séries */
+    .galax-catalog-bg {
+      background:
+        radial-gradient(circle at 15% 15%, rgba(88, 28, 135, 0.36) 0%, transparent 45%),
+        radial-gradient(circle at 85% 20%, rgba(30, 58, 138, 0.36) 0%, transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(15, 23, 42, 0.92) 0%, #05050a 75%),
+        #05050b;
+      position: relative;
+    }
+
+    .festive-snow {
+      background-image:
+        radial-gradient(2px 2px at 45px 65px, rgba(255,255,255,0.65), transparent),
+        radial-gradient(1.5px 1.5px at 140px 150px, rgba(255,255,255,0.45), transparent),
+        radial-gradient(2.5px 2.5px at 280px 95px, rgba(192,132,252,0.55), transparent),
+        radial-gradient(1.5px 1.5px at 410px 215px, rgba(255,255,255,0.5), transparent),
+        radial-gradient(2px 2px at 530px 75px, rgba(253,224,71,0.45), transparent),
+        radial-gradient(1.5px 1.5px at 690px 185px, rgba(255,255,255,0.4), transparent);
+      background-size: 760px 330px;
+      pointer-events: none;
+    }
+
+    .festive-lights {
+      height: 14px;
+      background: repeating-linear-gradient(
+        90deg,
+        transparent 0px,
+        transparent 18px,
+        rgba(244, 63, 94, 0.75) 22px,
+        transparent 26px,
+        transparent 44px,
+        rgba(56, 189, 248, 0.75) 48px,
+        transparent 52px,
+        transparent 70px,
+        rgba(250, 204, 21, 0.75) 74px,
+        transparent 78px,
+        transparent 96px,
+        rgba(52, 211, 153, 0.75) 100px,
+        transparent 104px
+      );
+      filter: blur(2px);
+      opacity: 0.85;
+      pointer-events: none;
+    }
+
+    /* Foco D-Pad / Hover para Controle Remoto e Mouse */
+    .tv-focusable {
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.16s ease,
+                  border-color 0.16s ease,
+                  background-color 0.16s ease;
+      outline: none !important;
+      cursor: pointer;
+    }
+
+    .tv-focusable.is-focused,
+    .tv-focusable:focus {
+      transform: scale(1.035);
+      border-color: #ffffff !important;
+      box-shadow: 0 0 0 3px #ffffff, 0 12px 30px rgba(217, 70, 239, 0.45);
+      z-index: 20;
+    }
+
+    /* Cartões principais da Home */
+    .home-main-card {
+      background: linear-gradient(180deg, rgba(145, 58, 185, 0.46) 0%, rgba(75, 16, 105, 0.62) 100%);
+      border: 2px solid rgba(255, 255, 255, 0.32);
+      backdrop-filter: blur(12px);
+    }
+
+    .home-main-card.is-focused,
+    .home-main-card:focus {
+      background: linear-gradient(180deg, rgba(178, 78, 222, 0.72) 0%, rgba(114, 38, 163, 0.84) 100%);
+      border-color: #ffffff !important;
+      box-shadow: 0 0 0 4px #ffffff, 0 18px 42px rgba(0, 0, 0, 0.65);
+      transform: scale(1.06);
+    }
+
+    .icon-glow {
+      filter: drop-shadow(0 0 10px rgba(255, 248, 196, 0.7));
+    }
+
+    .matches-strip {
+      background: linear-gradient(180deg, rgba(164, 48, 168, 0.36) 0%, rgba(42, 8, 69, 0.58) 100%);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .match-card {
+      background: linear-gradient(180deg, rgba(24, 15, 48, 0.82) 0%, rgba(11, 16, 51, 0.94) 100%);
+      border: 2px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .galax-logo-text {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      text-shadow: 0 0 14px rgba(255, 255, 255, 0.85), 0 0 28px rgba(192, 132, 252, 0.65);
+    }
+
+    .cat-pill-active {
+      background-color: #ffffff !important;
+      color: #09090f !important;
+      box-shadow: 0 4px 18px rgba(255, 255, 255, 0.28);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .screen-animate { animation: fadeSlideIn 0.2s ease-out forwards; }
+    .tv-focusable:focus-visible, .tv-focusable.is-focused { outline: 3px solid #fff !important; outline-offset: 3px; }
+    button:disabled { opacity: .55; cursor: wait; }
+    @media (max-width: 900px) and (orientation: landscape) {
+      #app-header { padding-top: 8px; padding-bottom: 4px; }
+      #app-footer { padding-top: 4px; padding-bottom: 4px; }
+      #app-main { min-height: 0; }
+    }
+    @media (max-width: 700px) {
+      #app-header { flex-wrap: wrap; gap: 8px; }
+      #app-header > div { min-width: 0; }
+      #app-footer { font-size: 10px; }
+    }
+  </style>
+</head>
+<body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
+
+  <!-- Toast de Notificação TV -->
+  <div id="tv-toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-4">
+    <div class="bg-slate-950/95 border-2 border-white/85 text-white px-5 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 backdrop-blur-md">
+      <span id="tv-toast-dot" class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span id="tv-toast-msg" class="font-bold text-xs sm:text-sm tracking-wide">Notificação</span>
+    </div>
+  </div>
+
+  <!-- Cabeçalho Global (Home, Listas, Adicionar, Configurações) -->
+  <header id="app-header" class="relative z-20 w-full px-5 md:px-12 pt-4 pb-2 flex items-center justify-between">
+    <!-- Logo GALAXSTREAM PRO -->
+    <div onclick="navigateTo('home')" class="flex items-center gap-2 cursor-pointer">
+      <div class="flex flex-col leading-none">
+        <div class="flex items-center">
+          <span class="galax-logo-text text-2xl sm:text-3xl md:text-4xl text-white italic">GALAX</span>
+          <span class="ml-1.5 px-2 py-0.5 rounded-lg bg-white text-purple-950 font-black text-xs sm:text-sm tracking-wider shadow-[0_0_15px_rgba(255,255,255,0.85)]">TV</span>
+        </div>
+        <span class="text-[10px] tracking-[0.26em] text-purple-200/80 font-bold uppercase mt-0.5">Smart Streaming</span>
+      </div>
+    </div>
+
+    <!-- Pílula Central: Lista M3U Ativa + Botão Portal Web -->
+    <div class="flex items-center gap-2">
+      <button
+        tabindex="0"
+        onclick="navigateTo('lists')"
+        class="tv-focusable hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/25 px-3.5 py-1.5 rounded-full backdrop-blur-md text-xs">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-purple-100/80">Lista ativa:</span>
+        <span id="header-active-playlist" class="font-extrabold text-white">Lista Demo Galax M3U</span>
+      </button>
+
+      <button
+        tabindex="0"
+        onclick="openWebPortalDrawer()"
+        class="tv-focusable flex items-center gap-1.5 bg-fuchsia-600/85 hover:bg-fuchsia-500 border border-white/35 px-3.5 py-1.5 rounded-full text-xs font-extrabold text-white shadow-lg">
+        <span>🌐</span>
+        <span>Portal Web</span>
+      </button>
+    </div>
+
+    <!-- Botões Topo Direito: Configurações e Sincronizar -->
+    <div class="flex items-center gap-2.5">
+      <button
+        id="btn-header-settings"
+        tabindex="0"
+        onclick="navigateTo('settings')"
+        title="Configurações"
+        class="tv-focusable w-10 h-10 md:w-11 md:h-11 rounded-xl bg-white/10 hover:bg-white/20 border-2 border-white/30 flex items-center justify-center text-white shadow-lg">
+        <svg class="w-5 h-5 md:w-6 md:h-6" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
+        </svg>
+      </button>
+
+      <button
+        id="btn-header-sync"
+        tabindex="0"
+        onclick="syncActivePlaylist()"
+        title="Sincronizar Lista M3U"
+        class="tv-focusable w-10 h-10 md:w-11 md:h-11 rounded-xl bg-white/10 hover:bg-white/20 border-2 border-white/30 flex items-center justify-center text-white shadow-lg">
+        <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Área Central Dinâmica -->
+  <main id="app-main" class="relative z-10 flex-1 w-full flex flex-col justify-between overflow-hidden"></main>
+
+  <!-- Rodapé Fixo Global (Fiel às especificações) -->
+  <footer id="app-footer" class="relative z-20 w-full px-5 md:px-12 py-2.5 flex flex-col sm:flex-row items-center justify-between text-[11px] sm:text-xs font-semibold text-white/90 gap-1">
+    <div class="flex items-center gap-2">
+      <span>Status:</span>
+      <span id="footer-license-status" class="text-emerald-300 font-extrabold tracking-wide">Ativado</span>
+    </div>
+
+    <div class="text-center truncate max-w-full">
+      <span class="text-white/80">Página da web: </span>
+      <button onclick="openWebPortalDrawer()" class="text-white font-extrabold underline hover:text-purple-200 cursor-pointer">Portal GALAXSTREAM PRO</button>
+    </div>
+
+    <div class="flex flex-col sm:items-end text-right leading-tight">
+      <div>Chave do dispositivo: <span id="footer-device-key" class="font-extrabold text-white">Não configurada</span></div>
+      <div>Endereço Mac: <span id="footer-mac-address" class="font-mono font-extrabold text-white">Não configurado</span></div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- PLAYER DE VÍDEO EM TELA CHEIA (HLS.JS + MP4 FALLBACK)                 -->
+  <!-- ===================================================================== -->
+  <div id="video-player-overlay" class="fixed inset-0 z-50 bg-black hidden flex-col justify-between">
+    <video id="tv-video-element" class="w-full h-full object-contain bg-black" playsinline controls></video>
+
+    <div id="player-loading" class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 pointer-events-none hidden">
+      <div class="w-12 h-12 border-4 border-purple-500 border-t-white rounded-full animate-spin mb-3"></div>
+      <p class="text-white font-extrabold text-base">Carregando transmissão M3U...</p>
+    </div>
+
+    <!-- Barra Superior do Player -->
+    <div id="player-top-bar" class="absolute top-0 inset-x-0 p-4 md:p-6 bg-gradient-to-b from-black/90 to-transparent flex items-center justify-between pointer-events-auto">
+      <div class="flex items-center gap-3 min-w-0">
+        <button
+          tabindex="0"
+          onclick="closePlayer()"
+          class="tv-focusable px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border-2 border-white/40 text-white font-extrabold text-xs md:text-sm flex items-center gap-2 shrink-0">
+          <span>← Voltar</span>
+        </button>
+        <div class="min-w-0">
+          <span id="player-badge" class="px-2 py-0.5 rounded bg-red-600 text-[10px] font-black uppercase">AO VIVO / M3U</span>
+          <h2 id="player-title" class="text-base md:text-xl font-black text-white mt-0.5 truncate">Canal</h2>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          tabindex="0"
+          onclick="toggleFullscreenMute()"
+          id="btn-full-mute"
+          class="tv-focusable px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-extrabold text-white">
+          🔊 Áudio
+        </button>
+        <button
+          tabindex="0"
+          onclick="playAdjacentChannel(-1)"
+          class="tv-focusable px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-extrabold text-white">
+          ◀ Anterior
+        </button>
+        <button
+          tabindex="0"
+          onclick="playAdjacentChannel(1)"
+          class="tv-focusable px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-extrabold text-white">
+          Próximo ▶
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL INTEGRADO DO PORTAL WEB (Portal GALAXSTREAM PRO)                      -->
+  <!-- ===================================================================== -->
+  <div id="web-portal-modal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl hidden items-center justify-center p-4">
+    <div id="web-portal-modal-box" class="w-full max-w-2xl bg-slate-950/95 border-2 border-purple-400/50 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar">
+      <!-- Renderizado dinamicamente -->
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. LISTA DEMO GALAX M3U PRÉ-CARREGADA (STREAMS HLS PÚBLICOS + VOD)
+    // =========================================================================
+    const PRELOADED_M3U_RAW = `#EXTM3U
+#EXTINF:-1 tvg-id="bbb.hls" tvg-number="101" tvg-logo="https://placehold.co/120x120/1d4ed8/ffffff?text=BIG+BUCK" group-title="ABERTOS",BIG BUCK BUNNY 4K HLS
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="tears.hls" tvg-number="102" tvg-logo="https://placehold.co/120x120/7e22ce/ffffff?text=TEARS+4K" group-title="4K UHD",TEARS OF STEEL 4K UHD
+https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8
+#EXTINF:-1 tvg-id="nasa.tv" tvg-number="363" tvg-logo="https://placehold.co/120x120/0284c7/ffffff?text=NASA+TV" group-title="DOCUMENTÁRIOS",NASA TV AO VIVO HD
+https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8
+#EXTINF:-1 tvg-id="redbull.tv" tvg-number="204" tvg-logo="https://placehold.co/120x120/dc2626/ffffff?text=RED+BULL" group-title="AGENDA ESPORTIVA",RED BULL TV ESPORTES AO VIVO
+https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8
+#EXTINF:-1 tvg-id="globo.sp" tvg-number="005" tvg-logo="https://placehold.co/120x120/2563eb/ffffff?text=GLOBO+HD" group-title="GLOBOS",GLOBO SP HD (STREAM TESTE)
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="sintel.hls" tvg-number="401" tvg-logo="https://placehold.co/120x120/059669/ffffff?text=SINTEL+HD" group-title="4K UHD",SINTEL CINEMA ULTRA HD
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4
+#EXTINF:-1 tvg-id="elephants.hd" tvg-number="009" tvg-logo="https://placehold.co/120x120/0369a1/ffffff?text=ABERTO+2" group-title="ABERTOS",CANAL CULTURAL BRASIL HD
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4`;
+
+    const EPG_BY_CHANNEL_NAME = {
+      'BIG BUCK BUNNY 4K HLS': [
+        { title: 'Sessão Aberta: Animações em Alta Definição', start: '15:05', end: '17:56', live: false },
+        { title: 'Big Buck Bunny — Transmissão Especial 4K', start: '17:56', end: '21:42', live: true },
+        { title: 'Festival Internacional de Curta-Metragem', start: '21:42', end: '22:57', live: false },
+        { title: 'Cine Madrugada Galax', start: '22:57', end: '23:51', live: false }
+      ],
+      'TEARS OF STEEL 4K UHD': [
+        { title: 'Especial Ficção Científica Ultra HD', start: '16:15', end: '18:35', live: false },
+        { title: 'Tears of Steel — Edição Remasterizada 4K', start: '18:35', end: '21:20', live: true },
+        { title: 'Bastidores e Efeitos Visuais', start: '21:20', end: '22:30', live: false }
+      ],
+      'NASA TV AO VIVO HD': [
+        { title: 'Estação Espacial Internacional Ao Vivo', start: '17:00', end: '20:30', live: true },
+        { title: 'Exploração de Marte e Telescópio James Webb', start: '20:30', end: '22:00', live: false }
+      ],
+      'RED BULL TV ESPORTES AO VIVO': [
+        { title: 'Red Bull Cliff Diving World Series', start: '17:00', end: '19:30', live: true },
+        { title: 'MLS: New England Revolution x Columbus Crew', start: '21:30', end: '23:30', live: false }
+      ]
+    };
+
+    const VOD_MOVIES_AND_SERIES = [
+      // FILMES (Coleção 007 e Lançamentos)
+      {
+        id: 'mv-1',
+        type: 'filmes',
+        category: 'Ação',
+        subCategories: ['Todos', 'Ação', 'Cinema', '4K'],
+        name: '007 Contra GoldenEye',
+        year: '1995',
+        rating: '4.8',
+        synopsis: 'James Bond enfrenta um ex-agente do MI6 que planeja usar o satélite espacial GoldenEye contra Londres.',
+        logo: 'https://placehold.co/300x440/1c1917/fbbf24?text=007+CONTRA%0AGOLDENEYE',
+        url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
+      },
+      {
+        id: 'mv-2',
+        type: 'filmes',
+        category: 'Ação',
+        subCategories: ['Todos', 'Ação', 'Cinema'],
+        name: '007 Contra Goldfinger',
+        year: '1964',
+        rating: '4.9',
+        synopsis: 'O agente 007 investiga o magnata Auric Goldfinger e seu plano de contaminar as reservas de ouro de Fort Knox.',
+        logo: 'https://placehold.co/300x440/0284c7/fef08a?text=007+CONTRA%0AGOLDFINGER',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4'
+      },
+      {
+        id: 'mv-3',
+        type: 'filmes',
+        category: 'Lançamentos',
+        subCategories: ['Todos', 'Ação', '4K', 'Lançamentos'],
+        name: '007 - Um Novo Dia Para Morrer',
+        year: '2002',
+        rating: '4.6',
+        synopsis: 'Capturado na Coreia do Norte, James Bond escapa e rastreia um bilionário ligado a uma arma orbital.',
+        logo: 'https://placehold.co/300x440/1e3a8a/e0f2fe?text=007+-+UM+NOVO%0ADIA+PARA+MORRER',
+        url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
+      },
+      {
+        id: 'mv-4',
+        type: 'filmes',
+        category: 'Cinema',
+        subCategories: ['Todos', 'Ação', 'Cinema'],
+        name: '007 Contra o Foguete da Morte',
+        year: '1979',
+        rating: '4.7',
+        synopsis: 'James Bond viaja de Veneza ao espaço sideral para impedir que Hugo Drax destrua a humanidade.',
+        logo: 'https://placehold.co/300x440/0f172a/7dd3fc?text=007+CONTRA+O%0AFOGUETE+DA+MORTE',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4'
+      },
+      {
+        id: 'mv-5',
+        type: 'filmes',
+        category: 'Drama',
+        subCategories: ['Todos', 'Ação', 'Drama'],
+        name: '007 - A Serviço Secreto de Sua Majestade',
+        year: '1969',
+        rating: '4.8',
+        synopsis: 'Nos Alpes Suíços, Bond descobre uma conspiração biológica liderada por Ernst Stavro Blofeld.',
+        logo: 'https://placehold.co/300x440/1d4ed8/ffffff?text=A+SERVICO+SECRETO%0ADE+SUA+MAJESTADE',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
+      },
+      {
+        id: 'mv-6',
+        type: 'filmes',
+        category: 'Crime',
+        subCategories: ['Todos', 'Ação', 'Crime'],
+        name: '007 Contra a Chantagem Atômica',
+        year: '1965',
+        rating: '4.7',
+        synopsis: 'A organização SPECTRE rouba duas ogivas nucleares da OTAN e exige um resgate bilionário.',
+        logo: 'https://placehold.co/300x440/0369a1/fde047?text=007+CONTRA+A%0ACHANTAGEM+ATOMICA',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
+      },
+      {
+        id: 'mv-7',
+        type: 'filmes',
+        category: '4K',
+        subCategories: ['Todos', 'Ação', '4K'],
+        name: '007 - O Amanhã Nunca Morre',
+        year: '1997',
+        rating: '4.7',
+        synopsis: 'Bond precisa deter um magnata das comunicações que tenta provocar uma guerra mundial.',
+        logo: 'https://placehold.co/300x440/18181b/f87171?text=007+-+O+AMANHA%0ANUNCA+MORRE',
+        url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
+      },
+      {
+        id: 'mv-8',
+        type: 'filmes',
+        category: 'Lançamentos',
+        subCategories: ['Todos', 'Ação', 'Lançamentos'],
+        name: '007 - Permissão Para Matar',
+        year: '1989',
+        rating: '4.6',
+        synopsis: 'Em busca de vingança por seu amigo Felix Leiter, James Bond age fora da jurisdição do MI6.',
+        logo: 'https://placehold.co/300x440/334155/fef9c3?text=007+-+PERMISSAO%0APARA+MATAR',
+        url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
+      },
+
+      // SÉRIES (Da Cor do Pecado & Vikings)
+      {
+        id: 'sr-1',
+        type: 'series',
+        category: 'Novelas',
+        subCategories: ['Continue assistindo', 'Favoritos', 'Todos', 'Novelas', 'Globoplay'],
+        continueWatching: true,
+        favorite: true,
+        name: 'Da Cor do Pecado',
+        year: '2004',
+        rating: '4.9',
+        seasons: 1,
+        synopsis: 'O romance intenso entre Preta e Paco desafia preconceitos e ambições familiares entre o Maranhão e o Rio.',
+        logo: 'https://placehold.co/300x440/9a3412/fed7aa?text=DA+COR+DO%0APECADO',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4'
+      },
+      {
+        id: 'sr-2',
+        type: 'series',
+        category: 'Netflix',
+        subCategories: ['Continue assistindo', 'Favoritos', 'Todos', 'Netflix', 'Amazon Prime Video'],
+        continueWatching: true,
+        favorite: true,
+        name: 'Vikings (2013)',
+        year: '2013',
+        rating: '4.9',
+        seasons: 6,
+        synopsis: 'A saga épica de Ragnar Lothbrok, um jovem guerreiro nórdico que desafia tradições para navegar rumo a novas terras.',
+        logo: 'https://placehold.co/300x440/1c1917/facc15?text=VIKINGS%0A(2013)',
+        url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
+      },
+      {
+        id: 'sr-3',
+        type: 'series',
+        category: 'Dorama',
+        subCategories: ['Todos', 'Dorama', 'Netflix', 'Adicionado recentemente'],
+        name: 'Amor Além do Tempo',
+        year: '2025',
+        rating: '4.8',
+        seasons: 1,
+        synopsis: 'Dois destinos se cruzam em Seul através de mensagens enviadas por um antigo rádio.',
+        logo: 'https://placehold.co/300x440/4c1d95/e9d5ff?text=AMOR+ALEM%0ADO+TEMPO',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
+      },
+      {
+        id: 'sr-4',
+        type: 'series',
+        category: 'Turcas',
+        subCategories: ['Todos', 'Turcas', 'Adicionado recentemente'],
+        name: 'Império de Istambul',
+        year: '2024',
+        rating: '4.7',
+        seasons: 2,
+        synopsis: 'Segredos de família e disputas pelo poder às margens do Bósforo.',
+        logo: 'https://placehold.co/300x440/831843/fbcfe8?text=IMPERIO+DE%0AISTAMBUL',
+        url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
+      }
+    ];
+
+    const UPCOMING_MATCHES = [
+      {
+        home: 'New England Revolution',
+        away: 'Columbus Crew',
+        homeShort: 'NER',
+        awayShort: 'CLB',
+        homeColor: '#1e3a8a',
+        awayColor: '#eab308',
+        league: 'Major League Soccer',
+        date: 'Sat 6 Dec 2026',
+        time: '9:30:00 PM',
+        streamUrl: 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'
+      },
+      {
+        home: 'Wellington Phoenix',
+        away: 'Adelaide United',
+        homeShort: 'WEL',
+        awayShort: 'ADL',
+        homeColor: '#facc15',
+        awayColor: '#dc2626',
+        league: 'A-League',
+        date: 'Sat 6 Dec 2026',
+        time: '11:00:00 PM',
+        streamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
+      },
+      {
+        home: 'Cruz Azul',
+        away: 'Toluca',
+        homeShort: 'CAZ',
+        awayShort: 'TOL',
+        homeColor: '#2563eb',
+        awayColor: '#e11d48',
+        league: 'Liga MX',
+        date: 'Sun 6 Dec 2026',
+        time: '12:00:00 AM',
+        streamUrl: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
+      },
+      {
+        home: 'Montedio Yamagata',
+        away: 'Iwaki',
+        homeShort: 'MON',
+        awayShort: 'IWK',
+        homeColor: '#1d4ed8',
+        awayColor: '#dc2626',
+        league: 'J2 League',
+        date: 'Sun 6 Dec 2026',
+        time: '1:00:00 AM',
+        streamUrl: 'https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8'
+      },
+      {
+        home: 'Kataller Toyama',
+        away: 'Omiya Ardija',
+        homeShort: 'KAT',
+        awayShort: 'OMI',
+        homeColor: '#0284c7',
+        awayColor: '#ea580c',
+        league: 'J3 League',
+        date: 'Sun 6 Dec 2026',
+        time: '2:00:00 AM',
+        streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
+      }
+    ];
+
+    const MOVIES_CATEGORIES = [
+      { id: 'Continue assistindo', label: 'Continue assistindo', hasArrow: false },
+      { id: 'Favoritos', label: 'Favoritos', hasArrow: false },
+      { id: 'Todos', label: 'Todos', hasArrow: false },
+      { id: 'Adicionado recentemente', label: 'Adicionado recentemente', hasArrow: false },
+      { id: 'Lançamentos', label: 'Lançamentos', hasArrow: true },
+      { id: 'Cinema', label: 'Cinema', hasArrow: true },
+      { id: '4K', label: '4K', hasArrow: true },
+      { id: 'Ação', label: 'Ação', hasArrow: true },
+      { id: 'Crime', label: 'Crime', hasArrow: true },
+      { id: 'Drama', label: 'Drama', hasArrow: true }
+    ];
+
+    const SERIES_CATEGORIES = [
+      { id: 'Continue assistindo', label: 'Continue assistindo', hasArrow: false },
+      { id: 'Favoritos', label: 'Favoritos', hasArrow: false },
+      { id: 'Todos', label: 'Todos', hasArrow: false },
+      { id: 'Adicionado recentemente', label: 'Adicionado recentemente', hasArrow: false },
+      { id: 'Dorama', label: 'Dorama', hasArrow: true },
+      { id: 'Turcas', label: 'Turcas', hasArrow: true },
+      { id: 'Novelas', label: 'Novelas', hasArrow: true },
+      { id: 'Netflix', label: 'Netflix', hasArrow: true },
+      { id: 'Globoplay', label: 'Globoplay', hasArrow: true },
+      { id: 'Amazon Prime Video', label: 'Amazon Prime Video', hasArrow: true }
+    ];
+
+    const EPG_DAYS = [
+      { day: '2', name: 'Qua' },
+      { day: '3', name: 'Qui' },
+      { day: '4', name: 'Fri' },
+      { day: '5', name: 'Sáb' },
+      { day: '6', name: 'Dom' },
+      { day: '7', name: 'Seg' },
+      { day: '8', name: 'Ter' }
+    ];
+
+    // =========================================================================
+    // 2. PARSER M3U/M3U8 COMPLETO + CARREGAMENTO COM MÚLTIPLOS PROXIES CORS
+    // =========================================================================
+    function parseM3UText(rawText) {
+      if (!rawText || typeof rawText !== 'string') return [];
+      const lines = rawText.split(/\r?\n/);
+      const items = [];
+      let pendingMeta = null;
+
+      lines.forEach((rawLine, index) => {
+        if (items.length >= 5000) return;
+        const line = rawLine.trim();
+        if (!line) return;
+
+        if (line.startsWith('#EXTINF:')) {
+          const commaIdx = line.lastIndexOf(',');
+          const title = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : `Canal ${items.length + 1}`;
+          const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+          const groupMatch = line.match(/group-title="([^"]*)"/i);
+          const numMatch = line.match(/tvg-number="([^"]*)"/i);
+          const idMatch = line.match(/tvg-id="([^"]*)"/i);
+          const group = groupMatch && groupMatch[1] ? groupMatch[1].trim().toUpperCase() : 'ABERTOS';
+
+          let type = 'canais';
+          const lowerGroup = group.toLowerCase();
+          const lowerTitle = title.toLowerCase();
+          if (lowerGroup.includes('filme') || lowerGroup.includes('movie') || lowerGroup.includes('vod') || lowerGroup.includes('cinema')) {
+            type = 'filmes';
+          } else if (lowerGroup.includes('serie') || lowerGroup.includes('série') || lowerGroup.includes('novela') || lowerGroup.includes('dorama') || /s\d{1,2}e\d{1,2}/i.test(lowerTitle)) {
+            type = 'series';
+          }
+
+          pendingMeta = {
+            id: (idMatch && idMatch[1] ? idMatch[1] + '-' : 'm3u-') + index + '-' + Math.random().toString(36).slice(2, 6),
+            type,
+            number: numMatch ? numMatch[1] : String(100 + items.length).padStart(3, '0'),
+            category: group,
+            subCategories: ['Todos', group],
+            name: title || `Canal ${items.length + 1}`,
+            year: '2026',
+            rating: '4.8',
+            seasons: 1,
+            recent: items.length < 2,
+            favorite: false,
+            continueWatching: false,
+            logo: logoMatch && logoMatch[1]
+              ? logoMatch[1]
+              : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
+            epg: EPG_BY_CHANNEL_NAME[title] || [
+              { title: `${title} — Transmissão Ao Vivo HD`, start: '18:00', end: '20:30', live: true },
+              { title: 'Programação Especial Galax TV', start: '20:30', end: '22:00', live: false }
+            ]
+          };
+        } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+          if (pendingMeta) {
+            pendingMeta.url = line;
+            items.push(pendingMeta);
+            pendingMeta = null;
+          } else {
+            items.push({
+              id: 'm3u-direct-' + index,
+              type: 'canais',
+              number: String(200 + items.length),
+              category: 'ABERTOS',
+              subCategories: ['Todos', 'ABERTOS'],
+              name: `Stream M3U #${items.length + 1}`,
+              logo: 'https://placehold.co/160x160/312e81/ffffff?text=LIVE',
+              url: line,
+              epg: [{ title: 'Stream Ao Vivo', start: '18:00', end: '22:00', live: true }]
+            });
+          }
+        }
+      });
+
+      return items;
+    }
+
+    async function fetchWithTimeout(url, timeoutMs = 8000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = await res.text();
+        clearTimeout(timer);
+        return body;
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    }
+
+    // Busca a lista diretamente. Não encaminha URLs/credenciais IPTV a proxies públicos.
+    // Se o servidor bloquear CORS, a solução correta é um proxy próprio com proteção SSRF.
+    async function fetchM3UWithCorsFallback(targetUrl, onProgress) {
+      if (onProgress) onProgress('Conectando diretamente ao servidor da lista…');
+      const text = await fetchWithTimeout(targetUrl, 15000);
+      if (!text || !(text.includes('#EXTM3U') || text.includes('#EXTINF') || /^https?:\/\//im.test(text))) {
+        throw new Error('O servidor respondeu, mas não entregou M3U válida. Verifique usuário/senha, validade do acesso e formato do link.');
+      }
+      return text;
+    }
+
+    // =========================================================================
+    // 3. ESTADO GLOBAL DO APLICATIVO GALAXSTREAM PRO
+    // =========================================================================
+    const initialParsedM3U = parseM3UText(PRELOADED_M3U_RAW);
+    const defaultCombinedItems = [...initialParsedM3U, ...VOD_MOVIES_AND_SERIES];
+
+    let appState = {
+      deviceKey: localStorage.getItem('galax_device_key') || '',
+      macAddress: localStorage.getItem('galax_mac_address') || '',
+      webPortal: 'Portal GALAXSTREAM PRO',
+      licenseStatus: 'Ativado',
+      activePlaylistId: 'pl-demo-m3u',
+      playlists: [
+        {
+          id: 'pl-demo-m3u',
+          name: 'Lista Demo Galax M3U',
+          type: 'm3u',
+          url: 'Portal GALAXSTREAM PRO/demo/galax_tv_full.m3u',
+          items: defaultCombinedItems
+        },
+        {
+          id: 'pl-zyron',
+          name: 'Zyron',
+          type: 'm3u',
+          url: 'Portal GALAXSTREAM PRO/playlist/zyron.m3u',
+          items: defaultCombinedItems
+        },
+        {
+          id: 'pl-433',
+          name: '433470416',
+          type: 'xc',
+          url: 'http://tv.Portal GALAXSTREAM PRO:8080/get.php?username=433470416&password=892104&type=m3u_plus&output=ts',
+          items: defaultCombinedItems
+        },
+        {
+          id: 'pl-blackbr',
+          name: 'BlackBR m3u',
+          type: 'm3u',
+          url: 'https://iptv-org.github.io/iptv/languages/por.m3u',
+          items: defaultCombinedItems
+        }
+      ],
+      showMatches: true
+    };
+
+    // Cada instalação recebe um ID virtual local (não é o MAC físico) e uma chave própria.
+    // Browsers de Smart TV, celular e desktop não expõem o MAC físico por segurança.
+    if (!appState.macAddress && window.crypto && crypto.getRandomValues) {
+      const idBytes = new Uint8Array(6); crypto.getRandomValues(idBytes); idBytes[0] = 0x02;
+      appState.macAddress = Array.from(idBytes, b => b.toString(16).padStart(2, '0')).join(':').toUpperCase();
+      localStorage.setItem('galax_mac_address', appState.macAddress);
+    }
+    if ((!appState.deviceKey || appState.deviceKey.length < 32) && window.crypto && crypto.getRandomValues) {
+      const initialKeyBytes = new Uint8Array(32);
+      crypto.getRandomValues(initialKeyBytes);
+      appState.deviceKey = Array.from(initialKeyBytes, b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('galax_device_key', appState.deviceKey);
+    }
+
+    let currentScreen = 'home';
+    let catalogType = 'canais';
+    let selectedCategory = 'TODOS';
+    let selectedEpgDay = '5';
+    let activeLiveChannelId = null;
+    let isMiniMuted = false;
+    let vodSearchQuery = '';
+    let vodSortOrder = 'default';
+    let selectedVodItem = null;
+    let selectedSeason = 1;
+    let addPlaylistMode = 'm3u'; // 'm3u' | 'xc'
+    let portalTab = 'send'; // 'send' | 'lists' | 'license'
+
+    let miniHls = null;
+    let fullHls = null;
+    let fullPlaylistQueue = [];
+    let fullPlaylistIndex = 0;
+
+    // =========================================================================
+    // 4. UTILITÁRIOS E MOTOR DE VÍDEO (HTML5 + HLS.JS)
+    // =========================================================================
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('tv-toast');
+      const text = document.getElementById('tv-toast-msg');
+      const dot = document.getElementById('tv-toast-dot');
+      text.textContent = msg;
+      dot.className = `w-3 h-3 rounded-full ${
+        type === 'error' ? 'bg-rose-500' : type === 'info' ? 'bg-sky-400' : 'bg-emerald-400 animate-pulse'
+      }`;
+      toast.classList.remove('opacity-0', '-translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-4');
+      }, 3400);
+    }
+
+    function getActivePlaylist() {
+      return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0];
+    }
+
+    async function syncActivePlaylist() {
+      const pl = getActivePlaylist();
+      if (!appState.macAddress || !appState.deviceKey) {
+        showToast('Identificação automática do dispositivo ainda não está pronta. Atualize o aplicativo e tente novamente.', 'error');
+        navigateTo('settings');
+        return;
+      }
+      showToast('Sincronizando listas da nuvem…', 'info');
+      try {
+        const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
+          body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) throw new Error(data.message || 'Sincronização indisponível.');
+        let imported = 0;
+        for (const remote of (data.playlists || [])) {
+          if (!remote.payload) continue;
+          const raw = /^\s*#EXTM3U/i.test(remote.payload) || /^\s*#EXTINF:/im.test(remote.payload)
+            ? remote.payload
+            : await fetchM3UWithCorsFallback(remote.payload);
+          const items = parseM3UText(raw).slice(0, 3000);
+          if (!items.length) continue;
+          const id = 'cloud-' + remote.id;
+          const existing = appState.playlists.findIndex(x => x.id === id);
+          const cloudPlaylist = { id, name: remote.name || 'Lista sincronizada', type: remote.type || 'm3u', url: remote.payload, items };
+          if (existing >= 0) appState.playlists[existing] = cloudPlaylist;
+          else appState.playlists.unshift(cloudPlaylist);
+          imported++;
+        }
+        if (imported) {
+          appState.activePlaylistId = appState.playlists.find(x => x.id.startsWith('cloud-'))?.id || appState.activePlaylistId;
+          navigateTo(currentScreen);
+          showToast(`${imported} lista(s) sincronizada(s) com sucesso!`);
+        } else {
+          showToast('Conectado à nuvem. Nenhuma lista remota encontrada.', 'info');
+        }
+      } catch (err) {
+        console.warn('Sincronização remota indisponível:', err);
+        showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');
+      }
+    }
+
+    function attachStreamToVideo(videoEl, url, onReady, onError) {
+      if (!videoEl || !url) return null;
+      let hlsObj = null;
+
+      if (typeof Hls !== 'undefined' && Hls.isSupported() && (url.includes('.m3u8') || url.includes('m3u'))) {
+        hlsObj = new Hls({ enableWorker: true, lowLatencyMode: true });
+        hlsObj.loadSource(url);
+        hlsObj.attachMedia(videoEl);
+        hlsObj.on(Hls.Events.MANIFEST_PARSED, () => {
+          videoEl.play().catch(() => {});
+          if (onReady) onReady();
+        });
+        hlsObj.on(Hls.Events.ERROR, (ev, data) => {
+          if (data.fatal) {
+            if (onError) onError();
+          }
+        });
+      } else {
+        videoEl.src = url;
+        videoEl.onloadeddata = () => {
+          videoEl.play().catch(() => {});
+          if (onReady) onReady();
+        };
+        videoEl.onerror = () => {
+          if (onError) onError();
+        };
+      }
+      return hlsObj;
+    }
+
+    // =========================================================================
+    // 5. NAVEGAÇÃO ENTRE TELAS
+    // =========================================================================
+    function navigateTo(screen, opts = {}) {
+      if (miniHls) {
+        miniHls.destroy();
+        miniHls = null;
+      }
+
+      currentScreen = screen;
+      vodSearchQuery = '';
+      selectedVodItem = null;
+
+      if (opts.catalogType) {
+        catalogType = opts.catalogType;
+        selectedCategory = catalogType === 'canais' ? 'TODOS' : (catalogType === 'series' ? 'Continue assistindo' : 'Todos');
+      }
+
+      const isCatalog = screen === 'catalog';
+      document.getElementById('app-header').style.display = isCatalog ? 'none' : 'flex';
+      document.getElementById('app-footer').style.display = isCatalog ? 'none' : 'flex';
+      document.body.className = `${isCatalog ? 'galax-catalog-bg' : 'galax-home-bg'} w-screen h-screen flex flex-col justify-between overflow-hidden`;
+
+      const pl = getActivePlaylist();
+      const headerPl = document.getElementById('header-active-playlist');
+      if (headerPl && pl) headerPl.textContent = pl.name;
+
+      const footerStatus = document.getElementById('footer-license-status');
+      if (footerStatus) footerStatus.textContent = appState.licenseStatus;
+
+      const main = document.getElementById('app-main');
+      main.innerHTML = '';
+
+      if (screen === 'home') renderHomeScreen(main);
+      else if (screen === 'lists') renderListsScreen(main);
+      else if (screen === 'add-playlist') renderAddPlaylistScreen(main);
+      else if (screen === 'catalog') {
+        if (catalogType === 'canais') renderLiveTvEpgScreen(main);
+        else renderVodGridScreen(main, catalogType);
+      } else if (screen === 'settings') renderSettingsScreen(main);
+
+      requestAnimationFrame(() => {
+        const firstFocus = main.querySelector('[data-default-focus="true"]') || main.querySelector('.tv-focusable');
+        if (firstFocus) setFocusedElement(firstFocus);
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // TELA 1: HOME (4 Cartões Principais + Próximos Jogos)
+    // -------------------------------------------------------------------------
+    function renderHomeScreen(container) {
+      container.innerHTML = `
+        <div class="w-full h-full flex flex-col justify-between screen-animate">
+          <!-- 4 Cartões Principais: Canais, Filmes, Séries, Listas -->
+          <div class="flex-1 flex items-center justify-center px-4 md:px-12 py-2">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 md:gap-7 max-w-4xl w-full">
+              <!-- CANAIS -->
+              <button
+                data-default-focus="true"
+                tabindex="0"
+                onclick="navigateTo('catalog', { catalogType: 'canais' })"
+                class="tv-focusable flex flex-col items-center group">
+                <div class="home-main-card w-full aspect-square max-w-[165px] rounded-3xl flex items-center justify-center shadow-2xl">
+                  <svg class="w-16 h-16 md:w-20 md:h-20 text-amber-50 icon-glow" viewBox="0 0 64 64" fill="currentColor">
+                    <path d="M22 10l10 10 10-10" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    <rect x="10" y="20" width="44" height="30" rx="7" />
+                    <rect x="16" y="26" width="24" height="18" rx="3" fill="#2a0845" />
+                    <circle cx="46" cy="30" r="2.5" fill="#2a0845" />
+                    <circle cx="46" cy="38" r="2.5" fill="#2a0845" />
+                    <path d="M18 50l-3 5M46 50l3 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <span class="mt-2.5 text-base md:text-lg font-extrabold text-white tracking-wide drop-shadow">Canais</span>
+              </button>
+
+              <!-- FILMES -->
+              <button
+                tabindex="0"
+                onclick="navigateTo('catalog', { catalogType: 'filmes' })"
+                class="tv-focusable flex flex-col items-center group">
+                <div class="home-main-card w-full aspect-square max-w-[165px] rounded-3xl flex items-center justify-center shadow-2xl">
+                  <svg class="w-16 h-16 md:w-20 md:h-20 text-amber-50 icon-glow" viewBox="0 0 64 64" fill="currentColor">
+                    <circle cx="30" cy="32" r="18" />
+                    <circle cx="30" cy="22" r="3.2" fill="#2a0845" />
+                    <circle cx="30" cy="42" r="3.2" fill="#2a0845" />
+                    <circle cx="20" cy="32" r="3.2" fill="#2a0845" />
+                    <circle cx="40" cy="32" r="3.2" fill="#2a0845" />
+                    <circle cx="30" cy="32" r="2.5" fill="#2a0845" />
+                    <path d="M32 50h22" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <span class="mt-2.5 text-base md:text-lg font-extrabold text-white tracking-wide drop-shadow">Filmes</span>
+              </button>
+
+              <!-- SÉRIES -->
+              <button
+                tabindex="0"
+                onclick="navigateTo('catalog', { catalogType: 'series' })"
+                class="tv-focusable flex flex-col items-center group">
+                <div class="home-main-card w-full aspect-square max-w-[165px] rounded-3xl flex items-center justify-center shadow-2xl">
+                  <svg class="w-16 h-16 md:w-20 md:h-20 text-amber-50 icon-glow" viewBox="0 0 64 64" fill="currentColor">
+                    <path d="M12 22l38-8 2 8-38 8z" />
+                    <rect x="12" y="28" width="40" height="24" rx="5" />
+                    <path d="M27 34l12 6-12 6z" fill="#2a0845" />
+                  </svg>
+                </div>
+                <span class="mt-2.5 text-base md:text-lg font-extrabold text-white tracking-wide drop-shadow">Séries</span>
+              </button>
+
+              <!-- LISTAS -->
+              <button
+                tabindex="0"
+                onclick="navigateTo('lists')"
+                class="tv-focusable flex flex-col items-center group">
+                <div class="home-main-card w-full aspect-square max-w-[165px] rounded-3xl flex items-center justify-center shadow-2xl">
+                  <svg class="w-16 h-16 md:w-20 md:h-20 text-amber-50 icon-glow" viewBox="0 0 64 64" fill="currentColor">
+                    <rect x="14" y="16" width="32" height="6" rx="3" />
+                    <rect x="14" y="28" width="24" height="6" rx="3" />
+                    <rect x="14" y="40" width="20" height="6" rx="3" />
+                    <circle cx="44" cy="40" r="11" fill="#fef08a" />
+                  </svg>
+                </div>
+                <span class="mt-2.5 text-base md:text-lg font-extrabold text-white tracking-wide drop-shadow">Listas</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Carrossel Inferior: Próximos Jogos -->
+          ${appState.showMatches ? `
+            <section class="matches-strip w-full px-5 md:px-12 py-3">
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="text-base md:text-lg font-black text-white tracking-tight">Próximos jogos</h2>
+                <button
+                  tabindex="0"tabindex="0"
+                  onclick="navigateTo('settings')"
+                  class="tv-focusable text-[11px] md:text-xs font-semibold text-white/85 hover:text-white px-2.5 py-1 rounded-lg border border-transparent">
+                  Personalizar destaques da página inicial a partir das configurações
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 overflow-x-auto no-scrollbar pb-0.5">
+                ${UPCOMING_MATCHES.map(m => `
+                  <button
+                    tabindex="0"
+                    onclick="openFullscreenPlayer([{ name: '${m.home} x ${m.away}', category: '${m.league}', url: '${m.streamUrl}' }], 0)"
+                    class="tv-focusable match-card rounded-2xl p-3 flex flex-col justify-between text-left">
+                    <div class="flex items-start justify-between gap-2 pt-0.5">
+                      <div class="flex flex-col items-center text-center w-1/2">
+                        <div class="w-9 h-9 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 border-white/80 shadow" style="background:${m.homeColor}">
+                          ${m.homeShort}
+                        </div>
+                        <span class="text-[11px] font-extrabold text-white leading-tight mt-1.5 line-clamp-2">${m.home}</span>
+                      </div>
+
+                      <div class="flex flex-col items-center text-center w-1/2">
+                        <div class="w-9 h-9 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 border-white/80 shadow" style="background:${m.awayColor}">
+                          ${m.awayShort}
+                        </div>
+                        <span class="text-[11px] font-extrabold text-white leading-tight mt-1.5 line-clamp-2">${m.away}</span>
+                      </div>
+                    </div>
+
+                    <div class="mt-2.5 pt-2 border-t border-white/10">
+                      <div class="text-[10px] font-bold text-purple-200 truncate">🏆 ${m.league}</div>
+                      <div class="flex items-center justify-between text-[10px] text-white/75 mt-0.5 font-semibold">
+                        <span>📅 ${m.date}</span>
+                        <span>🕒 ${m.time}</span>
+                      </div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TELA 2: CANAIS AO VIVO COM EPG EM 3 COLUNAS + PLAYER INTEGRADO
+    // -------------------------------------------------------------------------
+    function renderLiveTvEpgScreen(container) {
+      const pl = getActivePlaylist();
+      const allChannels = (pl?.items || []).filter(i => i.type === 'canais');
+      const channels = allChannels.length > 0 ? allChannels : initialParsedM3U;
+
+      // Gera categorias dinamicamente a partir da playlist ativa + categorias principais
+      const dynamicGroupsMap = new Map();
+      ['AGENDA ESPORTIVA', '4K UHD', 'ABERTOS', 'GLOBOS', 'DOCUMENTÁRIOS'].forEach(g => dynamicGroupsMap.set(g, 0));
+      channels.forEach(ch => {
+        const g = (ch.category || 'ABERTOS').toUpperCase();
+        dynamicGroupsMap.set(g, (dynamicGroupsMap.get(g) || 0) + 1);
+      });
+
+      const categoriesList = [
+        { id: 'TODOS', label: 'TODOS', count: channels.length, hasArrow: false },
+        { id: 'ASSISTIDOS RECENTEMENTE', label: 'Assistidos recentemente', count: channels.filter(c => c.recent).length, hasArrow: false },
+        { id: 'FAVORITOS', label: 'Favoritos', count: channels.filter(c => c.favorite).length, hasArrow: false },
+        ...Array.from(dynamicGroupsMap.entries()).map(([grp, cnt]) => ({
+          id: grp,
+          label: grp,
+          count: cnt,
+          hasArrow: grp !== 'AGENDA ESPORTIVA',
+          icon: grp === 'AGENDA ESPORTIVA' ? '⚽' : ''
+        }))
+      ];
+
+      let filtered = channels;
+      if (selectedCategory === 'ASSISTIDOS RECENTEMENTE') {
+        filtered = channels.filter(c => c.recent);
+      } else if (selectedCategory === 'FAVORITOS') {
+        filtered = channels.filter(c => c.favorite);
+      } else if (selectedCategory !== 'TODOS') {
+        const byCat = channels.filter(c => (c.category || '').toUpperCase() === selectedCategory.toUpperCase());
+        if (byCat.length > 0) filtered = byCat;
+      }
+      if (!filtered.length) filtered = channels;
+
+      const currentChannel = filtered.find(c => c.id === activeLiveChannelId) || filtered[0];
+      activeLiveChannelId = currentChannel.id;
+
+      const epgList = currentChannel.epg || [
+        { title: `${currentChannel.name} — Ao Vivo HD`, start: '18:00', end: '21:00', live: true }
+      ];
+      const currentShow = epgList.find(p => p.live) || epgList[0];
+      const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      container.innerHTML = `
+        <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
+          <div class="festive-snow absolute inset-0 z-0"></div>
+          <div class="festive-lights w-full absolute top-0 left-0 z-10"></div>
+
+          <div class="relative z-10 flex-1 grid grid-cols-12 h-full overflow-hidden">
+            <!-- COLUNA 1: CATEGORIAS -->
+            <aside class="col-span-4 lg:col-span-3 h-full bg-black/55 border-r border-white/10 flex flex-col p-3 md:p-4 overflow-hidden backdrop-blur-md">
+              <div class="flex items-center justify-between px-1.5 pb-2.5 mb-2 border-b border-white/10">
+                <div class="flex items-center gap-2 min-w-0">
+                  <button
+                    tabindex="0"
+                    onclick="navigateTo('home')"
+                    class="tv-focusable w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white shrink-0">
+                    ←
+                  </button>
+                  <span class="font-extrabold text-xs md:text-sm text-white truncate">${selectedCategory}</span>
+                </div>
+                <span class="text-xs font-extrabold text-white/85">${channels.length}</span>
+              </div>
+
+              <div class="flex-1 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                ${categoriesList.map((cat, idx) => {
+                  const active = selectedCategory.toUpperCase() === cat.id.toUpperCase();
+                  return `
+                    <button
+                      ${idx === 0 ? 'data-default-focus="true"' : ''}
+                      tabindex="0"
+                      onclick="selectedCategory = '${cat.id.replace(/'/g, "\\'")}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                      class="tv-focusable w-full px-3 py-2 rounded-xl flex items-center justify-between text-left border-2 ${
+                        active ? 'cat-pill-active border-white font-black' : 'bg-white/[0.04] hover:bg-white/10 border-transparent text-white/90 font-bold'
+                      }">
+                      <span class="text-xs truncate flex items-center gap-1.5">
+                        ${cat.icon ? `<span>${cat.icon}</span>` : ''}
+                        ${cat.hasArrow ? `<span class="text-[10px] opacity-80">▶</span>` : ''}
+                        <span class="truncate">${cat.label}</span>
+                      </span>
+                      <span class="text-xs font-extrabold ml-1">${cat.count}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </aside>
+
+            <!-- COLUNA 2: PLAYER INTEGRADO + SELETOR DE CANAIS + EPG -->
+            <section class="col-span-7 lg:col-span-8 h-full flex flex-col justify-between p-3 md:p-4 overflow-hidden">
+              <!-- Barra Superior: Canais da Categoria + Controles Rápidos -->
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1">
+                  ${filtered.map(ch => `
+                    <button
+                      tabindex="0"
+                      onclick="activeLiveChannelId = '${ch.id}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                      class="tv-focusable px-3 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
+                        ch.id === currentChannel.id
+                          ? 'bg-white text-slate-950 border-white'
+                          : 'bg-white/10 text-white/85 border-white/15 hover:bg-white/20'
+                      }">
+                      ${ch.number} • ${ch.name}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    tabindex="0"
+                    onclick="toggleMiniMute()"
+                    class="tv-focusable px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-xs font-extrabold text-white">
+                    ${isMiniMuted ? '🔇 Som' : '🔊 Som'}
+                  </button>
+                  <button
+                    tabindex="0"
+                    onclick="openFullscreenPlayer(window._liveQueue, window._liveQueue.findIndex(c => c.id === '${currentChannel.id}'))"
+                    class="tv-focusable px-3.5 py-1.5 rounded-xl bg-purple-600/85 hover:bg-purple-500 border border-white/30 text-xs font-extrabold text-white">
+                    ⛶ Tela Cheia
+                  </button>
+                </div>
+              </div>
+
+              <!-- Player de Vídeo Integrado -->
+              <div
+                tabindex="0"
+                onclick="openFullscreenPlayer(window._liveQueue, window._liveQueue.findIndex(c => c.id === '${currentChannel.id}'))"
+                class="tv-focusable relative w-full h-[46%] min-h-[180px] rounded-2xl overflow-hidden bg-slate-950 border-2 border-white/25 shadow-2xl">
+                <video id="epg-mini-player" class="w-full h-full object-cover" ${isMiniMuted ? 'muted' : ''} playsinline autoplay></video>
+
+                <!-- Status de Carregamento do Mini-Player -->
+                <div id="mini-player-status" class="absolute top-3 right-3 px-3 py-1 rounded-full bg-black/75 border border-white/20 text-[11px] font-extrabold text-emerald-300 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                  <span id="mini-status-label">Conectando HLS...</span>
+                </div>
+
+                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3.5 flex items-end justify-between">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="text-lg md:text-2xl font-black text-white">${currentChannel.number}</span>
+                    <img
+                      src="${currentChannel.logo}"
+                      onerror="this.src='https://placehold.co/80x80/0284c7/ffffff?text=TV'"
+                      class="w-10 h-10 md:w-12 md:h-12 rounded-xl object-cover border border-white/30 shrink-0"
+                    />
+                    <div class="min-w-0">
+                      <h2 class="text-sm md:text-lg font-black text-white uppercase truncate">${currentChannel.name}</h2>
+                      <p class="text-xs text-white/85 font-semibold truncate">${currentShow.start} - ${currentShow.end} ${currentShow.title}</p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onclick="event.stopPropagation(); toggleLiveFav('${currentChannel.id}')"
+                    class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white border border-white/25 shrink-0">
+                    ${currentChannel.favorite ? '★ Favorito' : '☆ Favoritar'}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Lista EPG Inferior -->
+              <div class="flex-1 mt-3 overflow-y-auto no-scrollbar space-y-2 pr-0.5">
+                ${epgList.map(prog => `
+                  <button
+                    tabindex="0"
+                    onclick="openFullscreenPlayer(window._liveQueue, window._liveQueue.findIndex(c => c.id === '${currentChannel.id}'))"
+                    class="tv-focusable w-full px-4 py-2.5 rounded-xl flex items-center justify-between text-left border-2 ${
+                      prog.live ? 'bg-slate-900/95 border-white text-white shadow-lg' : 'bg-white/[0.05] hover:bg-white/10 border-white/10 text-white/85'
+                    }">
+                    <div class="flex items-center gap-3 min-w-0 pr-3">
+                      <span class="w-3 h-3 rounded-full shrink-0 ${prog.live ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-slate-400/50'}"></span>
+                      <span class="text-xs md:text-sm font-extrabold truncate">${prog.title}</span>
+                    </div>
+                    <span class="text-xs font-bold font-mono text-white/90 shrink-0">${prog.start} : ${prog.end}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+
+            <!-- COLUNA 3: RELÓGIO DIGITAL E SELETOR VERTICAL DE DIAS -->
+            <aside class="col-span-1 h-full bg-black/55 border-l border-white/10 flex flex-col items-center py-3 px-1 justify-between backdrop-blur-md">
+              <div id="epg-digital-clock" class="text-xs font-black text-white py-1">${nowTime}</div>
+              <div class="flex-1 w-full flex flex-col items-center justify-center gap-1.5 overflow-y-auto no-scrollbar">
+                ${EPG_DAYS.map(d => `
+                  <button
+                    tabindex="0"
+                    onclick="selectedEpgDay = '${d.day}'; showToast('Guia EPG de ${d.day}/Dez exibido.', 'info'); renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                    class="tv-focusable w-full max-w-[50px] py-2 rounded-xl flex flex-col items-center border-2 ${
+                      selectedEpgDay === d.day ? 'bg-white/15 border-white text-white' : 'border-transparent text-white/70 hover:bg-white/10'
+                    }">
+                    <span class="text-xs md:text-sm font-black leading-none">${d.day}</span>
+                    <span class="text-[10px] font-bold mt-1">${d.name}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </aside>
+          </div>
+        </div>
+      `;
+
+      window._liveQueue = filtered;
+      if (miniHls) {
+        miniHls.destroy();
+        miniHls = null;
+      }
+      const miniVideo = document.getElementById('epg-mini-player');
+      const statusLabel = document.getElementById('mini-status-label');
+      miniHls = attachStreamToVideo(
+        miniVideo,
+        currentChannel.url,
+        () => {
+          if (statusLabel) statusLabel.textContent = 'AO VIVO • HD';
+        },
+        () => {
+          if (statusLabel) statusLabel.textContent = 'Stream Indisponível';
+        }
+      );
+    }
+
+    function toggleMiniMute() {
+      isMiniMuted = !isMiniMuted;
+      const v = document.getElementById('epg-mini-player');
+      if (v) v.muted = isMiniMuted;
+      renderLiveTvEpgScreen(document.getElementById('app-main'));
+    }
+
+    function toggleLiveFav(id) {
+      const pl = getActivePlaylist();
+      const target = pl.items.find(i => i.id === id);
+      if (target) {
+        target.favorite = !target.favorite;
+        showToast(target.favorite ? `${target.name} adicionado aos Favoritos!` : 'Removido dos Favoritos.');
+        renderLiveTvEpgScreen(document.getElementById('app-main'));
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // TELA 3 & 4: FILMES & SÉRIES (VOD)
+    // -------------------------------------------------------------------------
+    function renderVodGridScreen(container, type) {
+      const isMovies = type === 'filmes';
+      const cats = isMovies ? MOVIES_CATEGORIES : SERIES_CATEGORIES;
+      const pl = getActivePlaylist();
+      const items = (pl?.items || []).filter(i => i.type === type);
+      const baseList = items.length > 0 ? items : VOD_MOVIES_AND_SERIES.filter(i => i.type === type);
+
+      let filtered = baseList;
+      if (selectedCategory === 'Continue assistindo') {
+        filtered = baseList.filter(i => i.continueWatching);
+      } else if (selectedCategory === 'Favoritos') {
+        filtered = baseList.filter(i => i.favorite);
+      } else if (selectedCategory !== 'Todos' && selectedCategory !== 'Adicionado recentemente') {
+        const byCat = baseList.filter(i =>
+          (i.category || '').toLowerCase() === selectedCategory.toLowerCase() ||
+          (i.subCategories || []).some(s => s.toLowerCase() === selectedCategory.toLowerCase())
+        );
+        filtered = byCat.length > 0 ? byCat : baseList;
+      }
+
+      if (vodSearchQuery.trim()) {
+        filtered = baseList.filter(i => i.name.toLowerCase().includes(vodSearchQuery.toLowerCase()));
+      }
+
+      filtered = [...filtered].sort((a, b) => {
+        const favoriteOrder = Number(!!b.favorite) - Number(!!a.favorite);
+        if (favoriteOrder) return favoriteOrder;
+        if (vodSortOrder === 'az') return a.name.localeCompare(b.name);
+        if (vodSortOrder === 'year') return Number(b.year || 0) - Number(a.year || 0);
+        return 0;
+      });
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
+      const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      container.innerHTML = `
+        <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
+          <div class="festive-snow absolute inset-0 z-0"></div>
+          <div class="festive-lights w-full absolute top-0 left-0 z-10"></div>
+
+          <!-- Topo VOD -->
+          <header class="relative z-10 w-full px-5 md:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button
+                tabindex="0"
+                onclick="navigateTo('home')"
+                class="tv-focusable w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border-2 border-white/25 flex items-center justify-center text-white font-bold">
+                ←
+              </button>
+              <div class="leading-none">
+                <span class="galax-logo-text text-lg text-white italic">GALAX <span class="text-purple-300">TV</span></span>
+                <span class="block text-[10px] font-bold uppercase tracking-widest text-white/60">${isMovies ? 'Filmes' : 'Séries'}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-1 max-w-lg justify-center">
+              <input
+                id="vod-search"
+                type="text"
+                value="${vodSearchQuery}"
+                oninput="vodSearchQuery = this.value; renderVodGridScreen(document.getElementById('app-main'), '${type}'); const el = document.getElementById('vod-search'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }"
+                placeholder="🔍 Pesquisar título..."
+                class="tv-focusable w-full max-w-xs px-4 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/75 text-xs md:text-sm font-bold"
+              />
+              <button
+                tabindex="0"
+                onclick="vodSortOrder = vodSortOrder === 'default' ? 'az' : vodSortOrder === 'az' ? 'year' : 'default'; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                class="tv-focusable px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-extrabold text-white shrink-0">
+                ⇅ Organizar (${vodSortOrder === 'default' ? 'Favoritos primeiro' : vodSortOrder === 'az' ? 'Favoritos + A-Z' : 'Favoritos + Ano'})
+              </button>
+            </div>
+
+            <div class="hidden sm:flex items-center gap-2 text-right">
+              <span class="text-[11px] text-white/75 font-bold capitalize">${dateStr}</span>
+              <span class="text-lg md:text-xl font-black text-white">${timeStr}</span>
+            </div>
+          </header>
+
+          <!-- Corpo VOD -->
+          <div class="relative z-10 flex-1 flex gap-4 px-5 md:px-8 pb-4 pt-1 overflow-hidden">
+            <aside class="w-52 md:w-60 shrink-0 h-full overflow-y-auto no-scrollbar space-y-1.5 pr-1">
+              ${cats.map(cat => {
+                const active = selectedCategory === cat.id;
+                let count = baseList.length;
+                if (cat.id === 'Continue assistindo') count = baseList.filter(i => i.continueWatching).length;
+                else if (cat.id === 'Favoritos') count = baseList.filter(i => i.favorite).length;
+                else if (cat.id !== 'Todos' && cat.id !== 'Adicionado recentemente') {
+                  count = baseList.filter(i =>
+                    (i.category || '').toLowerCase() === cat.id.toLowerCase() ||
+                    (i.subCategories || []).some(s => s.toLowerCase() === cat.id.toLowerCase())
+                  ).length;
+                }
+                return `
+                  <button
+                    tabindex="0"
+                    onclick="selectedCategory = '${cat.id}'; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                    class="tv-focusable w-full px-3.5 py-2 rounded-xl flex items-center justify-between text-left border-2 ${
+                      active ? 'cat-pill-active border-white font-black' : 'bg-white/[0.04] hover:bg-white/10 border-transparent text-white/90 font-bold'
+                    }">
+                    <span class="text-xs truncate flex items-center gap-1.5">
+                      ${cat.hasArrow ? `<span class="text-[10px] opacity-80">▶</span>` : ''}
+                      <span class="truncate">${cat.label}</span>
+                    </span>
+                    <span class="text-xs font-extrabold ml-2">${count}</span>
+                  </button>
+                `;
+              }).join('')}
+            </aside>
+
+            <section class="flex-1 h-full overflow-y-auto no-scrollbar pr-1">
+              ${filtered.length === 0 ? `
+                <div class="w-full h-56 rounded-2xl bg-white/5 border border-white/10 flex flex-col items-center justify-center text-center p-6">
+                  <p class="text-base font-extrabold text-white">Nenhum título encontrado nesta categoria</p>
+                  <button onclick="selectedCategory = 'Todos'; vodSearchQuery = ''; renderVodGridScreen(document.getElementById('app-main'), '${type}')" class="mt-3 px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-black cursor-pointer">Ver Todos</button>
+                </div>
+              ` : `
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 p-1">
+                  ${filtered.map((item, idx) => `
+                    <button
+                      ${idx === 0 ? 'data-default-focus="true"' : ''}
+                      tabindex="0"
+                      onclick="selectedVodItem = window._vodList[${idx}]; selectedSeason = 1; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                      class="tv-focusable flex flex-col text-left group rounded-xl p-1 border-2 border-transparent">
+                      <div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-900 shadow-xl border border-white/20">
+                        <img src="${item.logo}" onerror="this.src='https://placehold.co/300x440/1e1b4b/ffffff?text=POSTER'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                        ${item.favorite ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black">★</span>` : ''}
+                      </div>
+                      <h3 class="mt-2 text-xs md:text-sm font-extrabold text-white truncate px-0.5">${item.name}</h3>
+                    </button>
+                  `).join('')}
+                </div>
+              `}
+            </section>
+          </div>
+
+          ${selectedVodItem ? renderVodDetailsModal(selectedVodItem, type) : ''}
+        </div>
+      `;
+
+      window._vodList = filtered;
+    }
+
+    function renderVodDetailsModal(item, type) {
+      const isSeries = item.type === 'series';
+      return `
+        <div class="fixed inset-0 z-40 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 md:p-8">
+          <div class="w-full max-w-3xl bg-slate-950/95 border-2 border-white/30 rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row gap-6 max-h-[90vh] overflow-y-auto no-scrollbar">
+            <img src="${item.logo}" onerror="this.src='https://placehold.co/300x440/1e1b4b/ffffff?text=POSTER'" class="w-40 md:w-48 aspect-[2/3] rounded-2xl object-cover border-2 border-white/20 mx-auto md:mx-0 shrink-0" />
+            <div class="flex-1 flex flex-col justify-between">
+              <div>
+                <span class="px-3 py-1 rounded-full bg-purple-600/40 text-purple-200 text-xs font-extrabold uppercase">${item.category} • ${item.year || '2025'} • ★ ${item.rating || '4.8'}</span>
+                <h2 class="text-2xl font-black text-white mt-2">${item.name}</h2>
+                <p class="text-xs md:text-sm text-white/80 mt-2 leading-relaxed">${item.synopsis || 'Título disponível no catálogo GALAXSTREAM PRO.'}</p>
+
+                ${isSeries ? `
+                  <div class="mt-4 space-y-2">
+                    <div class="flex gap-2 overflow-x-auto no-scrollbar">
+                      ${Array.from({ length: item.seasons || 1 }, (_, s) => `
+                        <button onclick="selectedSeason = ${s + 1}; renderVodGridScreen(document.getElementById('app-main'), '${type}')" class="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer ${selectedSeason === s + 1 ? 'bg-white text-slate-950' : 'bg-white/10 text-white'}">
+                          Temporada ${s + 1}
+                        </button>
+                      `).join('')}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      ${[1, 2, 3, 4].map(ep => `
+                        <button onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer([{ name: 'T0${selectedSeason}E0${ep} - ${item.name}', category: '${item.category}', url: '${item.url}' }], 0)" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-left text-xs font-bold text-white cursor-pointer">
+                          ▶ Episódio ${ep} — ${item.name}
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="flex flex-wrap items-center gap-3 mt-6 pt-4 border-t border-white/15">
+                <button
+                  onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer([selectedVodItem], 0)"
+                  class="px-6 py-3 rounded-2xl bg-white text-slate-950 font-black text-sm cursor-pointer shadow-lg">
+                  ▶ Assistir Agora
+                </button>
+                <button
+                  onclick="selectedVodItem.favorite = !selectedVodItem.favorite; showToast(selectedVodItem.favorite ? 'Adicionado aos Favoritos!' : 'Removido dos Favoritos.'); renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                  class="px-4 py-3 rounded-2xl bg-white/10 text-white font-extrabold text-sm cursor-pointer">
+                  ${item.favorite ? '★ Favorito' : '☆ Favoritar'}
+                </button>
+                <button
+                  onclick="selectedVodItem = null; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                  class="px-4 py-3 rounded-2xl bg-rose-900/70 text-white font-extrabold text-sm ml-auto cursor-pointer">
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TELA 5: LISTAS & ADICIONAR LISTA DE REPRODUÇÃO (URL, ARQUIVO, #EXTM3U, XC)
+    // -------------------------------------------------------------------------
+    function renderListsScreen(container) {
+      container.innerHTML = `
+        <div class="w-full h-full flex flex-col items-center justify-start pt-4 px-5 md:px-12 screen-animate">
+          <div class="w-full max-w-3xl">
+            <div class="flex items-center justify-between mb-5">
+              <div class="flex items-center gap-3">
+                <button tabindex="0" onclick="navigateTo('home')" class="tv-focusable w-10 h-10 rounded-xl bg-white/10 border-2 border-white/25 flex items-center justify-center text-white font-bold">←</button>
+                <div>
+                  <h1 class="text-2xl md:text-3xl font-black text-white leading-none">Lista</h1>
+                  <p class="text-xs text-purple-200/75 mt-1">Selecione uma lista para ativar ou clique em "+" para importar</p>
+                </div>
+              </div>
+
+              <button
+                tabindex="0"
+                onclick="navigateTo('add-playlist')"
+                title="Adicionar lista de reprodução"
+                class="tv-focusable w-14 h-10 rounded-xl bg-white text-purple-950 font-black text-2xl flex items-center justify-center shadow-lg border-2 border-white">
+                +
+              </button>
+            </div>
+
+            <div class="space-y-3 max-h-[60vh] overflow-y-auto no-scrollbar p-1">
+              ${appState.playlists.map((pl, idx) => {
+                const isActive = pl.id === appState.activePlaylistId;
+                return `
+                  <div class="flex items-center gap-2">
+                    <button
+                      ${idx === 0 ? 'data-default-focus="true"' : ''}
+                      tabindex="0"
+                      onclick="activateAndOpenPlaylist('${pl.id}')"
+                      class="tv-focusable flex-1 px-5 py-4 rounded-xl bg-slate-950/80 hover:bg-slate-900 border-2 ${isActive ? 'border-white' : 'border-white/15'} flex items-center justify-between text-left min-w-0">
+                      <div class="flex items-center gap-4 min-w-0">
+                        <span class="text-base md:text-lg font-extrabold text-white/90">${idx + 1}</span>
+                        <div class="min-w-0">
+                          <div class="text-base md:text-lg font-extrabold text-white truncate">${pl.name}</div>
+                          <div class="text-xs text-purple-200/65 truncate">${pl.url} • ${pl.items.length} itens</div>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0 ml-2">
+                        <span class="px-2.5 py-0.5 rounded bg-purple-500/25 text-purple-200 text-[11px] font-bold uppercase">${pl.type === 'xc' ? 'Conta XC' : 'M3U'}</span>
+                        ${isActive ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/50 text-xs font-extrabold">ATIVA</span>` : ''}
+                      </div>
+                    </button>
+
+                    ${appState.playlists.length > 1 ? `
+                      <button
+                        tabindex="0"
+                        onclick="deletePlaylistById('${pl.id}')"
+                        title="Excluir lista"
+                        class="tv-focusable w-11 h-14 rounded-xl bg-rose-950/70 hover:bg-rose-800 border-2 border-rose-500/30 text-rose-200 font-bold flex items-center justify-center shrink-0">
+                        🗑
+                      </button>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function activateAndOpenPlaylist(plId) {
+      appState.activePlaylistId = plId;
+      const pl = getActivePlaylist();
+      showToast(`Lista "${pl.name}" ativada (${pl.items.length} itens)!`);
+      navigateTo('catalog', { catalogType: 'canais' });
+    }
+
+    function deletePlaylistById(plId) {
+      appState.playlists = appState.playlists.filter(p => p.id !== plId);
+      if (appState.activePlaylistId === plId && appState.playlists.length > 0) {
+        appState.activePlaylistId = appState.playlists[0].id;
+      }
+      showToast('Lista removida.', 'info');
+      renderListsScreen(document.getElementById('app-main'));
+    }
+
+    function renderAddPlaylistScreen(container) {
+      container.innerHTML = `
+        <div class="w-full h-full flex flex-col justify-between px-5 md:px-14 pt-2 pb-2 overflow-y-auto no-scrollbar screen-animate">
+          <div class="w-full max-w-2xl mx-auto flex flex-col items-center">
+            <h1 class="text-2xl md:text-3xl font-black text-white text-center mb-3">Adicionar lista de reprodução</h1>
+
+            <!-- Abas: URL M3U / M3U8 | Conta XC -->
+            <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
+              <button type="button" onclick="addPlaylistMode = 'm3u'; renderAddPlaylistScreen(document.getElementById('app-main'))" class="tv-focusable px-4 py-1.5 rounded-full font-extrabold text-xs border-2 ${addPlaylistMode === 'm3u' ? 'bg-white text-purple-950 border-white' : 'bg-purple-950/70 text-white border-white/20'}">
+                URL M3U / M3U8
+              </button>
+              <button type="button" onclick="addPlaylistMode = 'xc'; renderAddPlaylistScreen(document.getElementById('app-main'))" class="tv-focusable px-4 py-1.5 rounded-full font-extrabold text-xs border-2 ${addPlaylistMode === 'xc' ? 'bg-white text-purple-950 border-white' : 'bg-purple-950/70 text-white border-white/20'}">
+                Conta XC
+              </button>
+            </div>
+
+            <form onsubmit="handleAddNewPlaylistForm(event)" class="w-full space-y-2.5">
+              <input id="new-pl-name" data-default-focus="true" type="text" placeholder="Nome da Lista (ex: Minha Lista IPTV)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-bold text-sm border-2 border-white/20" />
+
+              ${addPlaylistMode === 'm3u' ? `
+                <input id="new-pl-url" type="url" placeholder="URL M3U / M3U8 (ex: https://iptv-org.github.io/iptv/countries/br.m3u)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs md:text-sm border-2 border-white/20" />
+                <input id="new-pl-epg" type="url" placeholder="URL EPG Externo (Opcional)" class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
+
+                <!-- Botão rápido de 1 clique para testar lista pública IPTV-Org Brasil -->
+                <button
+                  type="button"
+                  onclick="loadPublicIptvOrgBrasil()"
+                  class="tv-focusable w-full py-2 px-4 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-extrabold text-xs flex items-center justify-center gap-2">
+                  <span>⚡</span>
+                  <span>Carregar Lista M3U de Teste Pública (IPTV-Org Brasil)</span>
+                </button>
+              ` : addPlaylistMode === 'file' ? `
+                <div class="p-4 rounded-xl bg-white/10 border-2 border-dashed border-white/35 text-center space-y-2">
+                  <p class="text-xs font-bold text-purple-100">Selecione um arquivo <strong>.m3u</strong>, <strong>.m3u8</strong> ou <strong>.txt</strong> do seu computador/celular (lê instantaneamente sem erro de CORS):</p>
+                  <input id="new-pl-file" type="file" accept=".m3u,.m3u8,.txt" required class="block w-full text-xs text-white file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-black file:bg-white file:text-purple-950 hover:file:bg-purple-100 cursor-pointer" />
+                </div>
+              ` : addPlaylistMode === 'raw' ? `
+                <textarea id="new-pl-raw" rows="4" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;ABERTOS&quot;,Canal Teste HD&#10;https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/65 font-mono text-xs border-2 border-white/20"></textarea>
+              ` : `
+                <input id="new-xc-url" type="url" placeholder="URL do Servidor (ex: http://servidor.com:8080)" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
+                <div class="grid grid-cols-2 gap-2.5">
+                  <input id="new-xc-user" type="text" placeholder="Usuário" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
+                  <input id="new-xc-pass" type="password" placeholder="Senha" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
+                </div>
+              `}
+
+              <div id="m3u-loader-status" class="text-center text-xs font-bold text-amber-300 hidden"></div>
+
+              <div class="flex items-center justify-center gap-4 pt-1">
+                <button type="button" onclick="navigateTo('lists')" class="tv-focusable px-8 py-2 rounded-full bg-purple-950/80 text-white font-extrabold text-sm border-2 border-white/25">Cancelar</button>
+                <button id="btn-submit-playlist" type="submit" class="tv-focusable px-10 py-2 rounded-full bg-white text-purple-950 font-black text-sm border-2 border-white shadow-lg">Ok</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="w-full max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-[1fr_auto] items-center gap-3 pt-3 pb-2">
+            <div class="text-left space-y-1">
+              <p class="text-sm md:text-base font-extrabold text-white leading-snug">Adicionar lista pelo celular</p>
+              <p class="text-xs md:text-sm text-sky-100/90">Abra o portal GALAXSTREAM PRO no celular e vincule esta Smart TV. O QR identifica somente esta TV e usa um código temporário de pareamento.</p>
+              <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
+              <button type="button" id="btn-tv-pairing-retry" onclick="createTvPairingQR()" class="tv-focusable px-4 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-extrabold border border-white/25">Gerar / atualizar QR Code</button>
+            </div>
+            <div class="bg-white p-2 rounded-xl shadow-2xl border-2 border-white justify-self-center sm:justify-self-end">
+              <div id="tv-pairing-qr" class="w-32 h-32 md:w-40 md:h-40 flex items-center justify-center text-center text-slate-700 text-xs font-bold">Gerando QR automaticamente…</div>
+            </div>
+          </div>
+        </div>
+      `;
+      createTvPairingQR();
+    }
+
+    // Pareamento: o QR só é exibido quando o backend devolver uma URL temporária.
+    // Nunca colocar a chave permanente do dispositivo na URL ou no QR.
+    async function loadQrLibrary() {
+      if (window.QRCode) return true;
+      const sources = [
+        'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
+        'https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js'
+      ];
+      for (const src of sources) {
+        try {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = src; script.async = true;
+            script.onload = resolve; script.onerror = reject;
+            document.head.appendChild(script);
+          });
+          if (window.QRCode) return true;
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    async function createTvPairingQR() {
+      const status = document.getElementById('tv-pairing-status');
+      const qrBox = document.getElementById('tv-pairing-qr');
+      const retry = document.getElementById('btn-tv-pairing-retry');
+      if (!status || !qrBox) return;
+      if (!appState.macAddress || !appState.deviceKey) {
+        status.textContent = 'Preparando a identificação automática deste dispositivo…';
+        status.className = 'text-xs font-bold text-amber-300';
+        qrBox.innerHTML = '<div class="p-2 text-center text-slate-700 text-xs font-bold">Identificando dispositivo automaticamente…</div>';
+        if (retry) retry.disabled = false;
+        if (retry) retry.disabled = false;
+        return;
+      }
+      status.textContent = 'Solicitando um código temporário e seguro ao servidor…';
+      status.className = 'text-xs font-bold text-amber-300';
+      qrBox.textContent = 'Gerando QR…';
+      if (retry) retry.disabled = true;
+      try {
+        const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/pairing/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
+          body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'GALAXSTREAM PRO Smart TV' })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success || !data.pairing_url) throw new Error(data.message || `API indisponível (HTTP ${response.status}).`);
+        const libraryReady = await loadQrLibrary();
+        if (!libraryReady) {
+          qrBox.innerHTML = '<div class="p-2 text-center text-slate-800 text-xs font-bold">Não foi possível carregar o gerador local do QR. Verifique a conexão da TV e tente novamente.</div>';
+          status.textContent = 'A API respondeu, mas a biblioteca de QR não carregou. Tente novamente com a TV conectada à internet.';
+          status.className = 'text-xs font-bold text-amber-300';
+          return;
+        }
+        qrBox.replaceChildren();
+        qrBox.style.width = '320px'; qrBox.style.height = '320px';
+        new QRCode(qrBox, { text: data.pairing_url, width: 320, height: 320, colorDark: '#080b18', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+        const qrImage = qrBox.querySelector('img');
+        if (qrImage) { qrImage.alt = 'QR Code temporário para vincular esta Smart TV'; qrImage.style.width = '100%'; qrImage.style.height = '100%'; qrImage.style.display = 'block'; }
+        const qrCanvas = qrBox.querySelector('canvas');
+        if (qrCanvas) { qrCanvas.style.width = '100%'; qrCanvas.style.height = '100%'; qrCanvas.style.display = 'block'; }
+        status.textContent = 'QR Code gerado. Escaneie com o celular para vincular esta TV.';
+        status.className = 'text-xs font-bold text-emerald-300';
+      } catch (err) {
+        qrBox.innerHTML = '<div class="p-2 text-center text-slate-800 text-xs font-bold">QR aguardando conexão com o servidor</div>';
+        status.textContent = 'Não foi possível gerar o QR: ' + (err.message || 'falha de comunicação com a API.');
+        status.className = 'text-xs font-bold text-rose-300';
+        console.warn('Falha ao gerar QR de pareamento:', err);
+      } finally {
+        if (retry) retry.disabled = false;
+      }
+    }
+
+    function loadPublicIptvOrgBrasil() {
+      const nameInput = document.getElementById('new-pl-name');
+      const urlInput = document.getElementById('new-pl-url');
+      if (nameInput && !nameInput.value.trim()) {
+        nameInput.value = 'IPTV-Org Brasil Público';
+      }
+      if (urlInput) {
+        urlInput.value = 'https://iptv-org.github.io/iptv/countries/br.m3u';
+      }
+      const form = urlInput?.closest('form');
+      if (form) form.requestSubmit();
+    }
+
+    async function handleAddNewPlaylistForm(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-pl-name').value.trim() || 'Nova Lista M3U';
+      const statusEl = document.getElementById('m3u-loader-status');
+      const submitBtn = document.getElementById('btn-submit-playlist');
+
+      const setLoaderStatus = (msg) => {
+        if (statusEl) {
+          statusEl.textContent = msg;
+          statusEl.classList.remove('hidden');
+        }
+      };
+
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        let parsedItems = [];
+        let urlLabel = '';
+
+        if (addPlaylistMode === 'm3u') {
+          urlLabel = document.getElementById('new-pl-url').value.trim();
+          const rawM3u = await fetchM3UWithCorsFallback(urlLabel, setLoaderStatus);
+          parsedItems = parseM3UText(rawM3u);
+        } else if (addPlaylistMode === 'xc') {
+          const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
+          const user = document.getElementById('new-xc-user').value.trim();
+          const pass = document.getElementById('new-xc-pass').value.trim();
+          urlLabel = `${server}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=ts`;
+          const rawXc = await fetchM3UWithCorsFallback(urlLabel, setLoaderStatus);
+          parsedItems = parseM3UText(rawXc);
+        }
+
+        if (parsedItems.length === 0) {
+          showToast('Nenhum stream válido encontrado na lista informada.', 'error');
+          if (statusEl) statusEl.classList.add('hidden');
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+
+        // Mantém itens VOD de demonstração se a lista importada tiver apenas canais ao vivo
+        const hasVod = parsedItems.some(i => i.type === 'filmes' || i.type === 'series');
+        const finalItems = hasVod ? parsedItems.slice(0, 3000) : [...parsedItems.slice(0, 3000), ...VOD_MOVIES_AND_SERIES];
+
+        const newPl = {
+          id: 'pl-' + Date.now(),
+          name,
+          type: addPlaylistMode === 'xc' ? 'xc' : 'm3u',
+          url: urlLabel,
+          items: finalItems
+        };
+
+        appState.playlists.unshift(newPl);
+        appState.activePlaylistId = newPl.id;
+        showToast(`"${name}" carregada com ${parsedItems.length} itens!`);
+        navigateTo('catalog', { catalogType: 'canais' });
+      } catch (err) {
+        console.error(err);
+        showToast('Não foi possível importar a lista. Verifique a URL, a conexão e as permissões do servidor.', 'error');
+        if (statusEl) statusEl.classList.add('hidden');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // TELA 6: CONFIGURAÇÕES & MODAL INTEGRADO DO PORTAL WEB (Portal GALAXSTREAM PRO)
+    // -------------------------------------------------------------------------
+    function generateDeviceKey() {
+      const bytes = new Uint8Array(24);
+      crypto.getRandomValues(bytes);
+      const key = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      const field = document.getElementById('device-key-input');
+      if (field) { field.value = key; field.type = 'text'; }
+      showToast('Chave segura gerada. Salve a identificação para registrar esta TV.');
+    }
+
+    function refreshDeviceFooter() {
+      const keyEl = document.getElementById('footer-device-key');
+      const macEl = document.getElementById('footer-mac-address');
+      if (keyEl) keyEl.textContent = appState.deviceKey ? '•••••••• (protegida)' : 'Não configurada';
+      if (macEl) macEl.textContent = appState.macAddress || 'Não configurado';
+    }
+
+    function saveDeviceIdentity() {
+      const macInput = document.getElementById('device-mac-input');
+      const keyInput = document.getElementById('device-key-input');
+      const mac = (macInput?.value || appState.macAddress || '').trim().toUpperCase();
+      let key = (keyInput?.value || '').trim();
+      if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) {
+        showToast('Não foi possível criar o ID local deste dispositivo. Atualize o aplicativo.', 'error');
+        return false;
+      }
+      if (!key) {
+        generateDeviceKey();
+        key = (keyInput?.value || '').trim();
+      }
+      if (key.length < 32) {
+        showToast('A chave exclusiva deve ter pelo menos 32 caracteres. Use Gerar chave segura.', 'error');
+        return false;
+      }
+      appState.macAddress = mac;
+      appState.deviceKey = key;
+      localStorage.setItem('galax_mac_address', mac);
+      localStorage.setItem('galax_device_key', key);
+      refreshDeviceFooter();
+      showToast('Identificação exclusiva desta Smart TV salva. A chave gerada é exclusiva deste aparelho.');
+      renderSettingsScreen(document.getElementById('app-main'));
+      return true;
+    }
+
+    function renderSettingsScreen(container) {
+      container.innerHTML = `
+        <div class="w-full h-full flex flex-col items-center justify-start pt-4 px-5 md:px-12 screen-animate">
+          <div class="w-full max-w-2xl space-y-3.5">
+            <div class="flex items-center gap-3 mb-4">
+              <button tabindex="0" onclick="navigateTo('home')" class="tv-focusable w-10 h-10 rounded-xl bg-white/10 border-2 border-white/25 flex items-center justify-center text-white font-bold">←</button>
+              <h1 class="text-2xl font-black text-white">Configurações da Smart TV</h1>
+            </div>
+
+            <section class="p-4 rounded-2xl bg-slate-950/85 border-2 border-fuchsia-400/40 space-y-3">
+              <div>
+                <div class="text-base font-extrabold text-white">Identificação exclusiva desta Smart TV</div>
+                <p class="text-xs text-purple-200/80 mt-1">O aplicativo cria automaticamente um ID virtual e uma chave exclusiva para cada instalação.</p>
+              </div>
+              <label class="block text-xs font-bold text-purple-100">ID automático deste dispositivo</label>
+              <input id="device-mac-input" value="${appState.macAddress}" readonly aria-readonly="true" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-sm opacity-80" />
+              <label class="block text-xs font-bold text-purple-100">Chave exclusiva do dispositivo</label>
+              <input id="device-key-input" type="password" value="" placeholder="Chave exclusiva desta TV" autocomplete="new-password" class="tv-focusable w-full px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-sm" />
+              <button type="button" onclick="generateDeviceKey()" class="tv-focusable w-full px-3 py-2 rounded-xl bg-white/10 border border-emerald-300/40 text-emerald-200 font-bold text-xs">Gerar chave segura exclusiva para esta TV</button>
+              <p class="text-[11px] text-amber-200">Este é um identificador virtual exclusivo da instalação, não o MAC físico. Ele permite o pareamento automático em navegadores de Smart TV, Android, celular e computador. Não limpe os dados do navegador se quiser manter o vínculo.</p>
+              <button type="button" onclick="saveDeviceIdentity()" class="tv-focusable w-full px-4 py-3 rounded-xl bg-fuchsia-600 text-white font-black text-sm">Salvar identificação desta TV</button>
+              <button type="button" onclick="if(saveDeviceIdentity()) navigateTo('add-playlist')" class="tv-focusable w-full px-4 py-3 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">Salvar e gerar QR Code</button>
+            </section>
+
+            <button
+              data-default-focus="true"
+              tabindex="0"
+              onclick="appState.showMatches = !appState.showMatches; renderSettingsScreen(document.getElementById('app-main'))"
+              class="tv-focusable w-full p-4 rounded-2xl bg-slate-950/80 border-2 border-white/20 flex items-center justify-between text-left">
+              <div>
+                <div class="text-base font-extrabold text-white">Exibir "Próximos jogos" na página inicial</div>
+                <div class="text-xs text-purple-200/70">Mostra ou oculta a barra inferior de partidas esportivas na Home</div>
+              </div>
+              <span class="px-4 py-1 rounded-full text-xs font-black ${appState.showMatches ? 'bg-emerald-400 text-slate-950' : 'bg-white/15 text-white'}">
+                ${appState.showMatches ? 'ATIVADO' : 'OCULTO'}
+              </span>
+            </button>
+
+            <button
+              tabindex="0"
+              onclick="openWebPortalDrawer()"
+              class="tv-focusable w-full p-4 rounded-2xl bg-slate-950/80 border-2 border-white/20 flex items-center justify-between text-left">
+              <div>
+                <div class="text-base font-extrabold text-white">Abrir Portal Web (Portal GALAXSTREAM PRO)</div>
+                <div class="text-xs text-purple-200/70">Gerenciar listas remotamente, ativar licença e sincronizar com a TV</div>
+              </div>
+              <span class="text-sm font-black text-fuchsia-400">Abrir →</span>
+            </button>
+          </div>
+        </div>
+      `;
+      const macField = document.getElementById('device-mac-input');
+      const keyField = document.getElementById('device-key-input');
+      if (macField) macField.value = appState.macAddress || '';
+      if (keyField) keyField.value = appState.deviceKey || '';
+    }
+
+    function openWebPortalDrawer() {
+      const m = document.getElementById('web-portal-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      renderWebPortalModalContent();
+    }
+
+    function closeWebPortalDrawer() {
+      const m = document.getElementById('web-portal-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function renderWebPortalModalContent() {
+      const box = document.getElementById('web-portal-modal-box');
+      if (!box) return;
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between border-b border-white/15 pb-3">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-widest text-fuchsia-400">Portal GALAXSTREAM PRO</span>
+            <h2 class="text-xl font-black text-white">Portal Web Integrado — GALAXSTREAM PRO</h2>
+          </div>
+          <button onclick="closeWebPortalDrawer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white cursor-pointer">Fechar ✕</button>
+        </div>
+
+        <!-- Identificação do Aparelho -->
+        <div class="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 text-xs">
+          <div>ID do dispositivo: <strong class="font-mono text-white block mt-0.5">${appState.macAddress}</strong></div>
+          <div>Chave do Dispositivo: <strong class="font-mono text-purple-300 block mt-0.5">${appState.deviceKey ? '•••••••• (protegida)' : 'Não configurada'}</strong></div>
+        </div>
+
+        <!-- Abas do Portal -->
+        <div class="flex gap-2">
+          <button onclick="portalTab = 'send'; renderWebPortalModalContent()" class="px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${portalTab === 'send' ? 'bg-white text-purple-950' : 'bg-white/10 text-white'}">
+            Enviar Playlist
+          </button>
+          <button onclick="portalTab = 'lists'; renderWebPortalModalContent()" class="px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${portalTab === 'lists' ? 'bg-white text-purple-950' : 'bg-white/10 text-white'}">
+            Listas na TV (${appState.playlists.length})
+          </button>
+          <button onclick="portalTab = 'license'; renderWebPortalModalContent()" class="px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${portalTab === 'license' ? 'bg-white text-purple-950' : 'bg-white/10 text-white'}">
+            Licença (${appState.licenseStatus})
+          </button>
+        </div>
+
+        ${portalTab === 'send' ? `
+          <form onsubmit="handlePortalQuickSend(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-purple-200 mb-1">Nome da Playlist</label>
+              <input id="portal-quick-name" type="text" value="IPTV-Org Brasil Público" required class="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-bold" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-purple-200 mb-1">URL M3U / M3U8</label>
+              <input id="portal-quick-url" type="url" value="https://iptv-org.github.io/iptv/countries/br.m3u" required class="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-mono" />
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:opacity-95 text-white font-black text-sm shadow-lg cursor-pointer">
+              ⚡ Enviar e Carregar na TV Agora
+            </button>
+          </form>
+        ` : portalTab === 'lists' ? `
+          <div class="space-y-2 max-h-60 overflow-y-auto no-scrollbar">
+            ${appState.playlists.map(pl => `
+              <div class="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-sm font-extrabold text-white truncate">${pl.name}</div>
+                  <div class="text-[11px] text-white/60 truncate">${pl.url}</div>
+                </div>
+                <button onclick="closeWebPortalDrawer(); activateAndOpenPlaylist('${pl.id}')" class="px-3 py-1.5 rounded-lg bg-white text-purple-950 font-black text-xs shrink-0 cursor-pointer">
+                  Abrir na TV
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        ` : `
+          <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-extrabold text-white">Status Atual da Licença</span>
+              <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">${appState.licenseStatus}</span>
+            </div>
+            <p class="text-xs text-white/75">Dispositivo vinculado ao ID <strong class="font-mono text-white">${appState.macAddress}</strong> e chave exclusiva cadastrada no servidor.</p>
+            <button onclick="appState.licenseStatus = 'Ativado (Anual VIP)'; renderWebPortalModalContent(); showToast('Licença Anual VIP confirmada!');" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer">
+              Confirmar / Renovar Licença Anual VIP
+            </button>
+          </div>
+        `}
+      `;
+    }
+
+    async function handlePortalQuickSend(e) {
+      e.preventDefault();
+      const name = document.getElementById('portal-quick-name').value.trim();
+      const url = document.getElementById('portal-quick-url').value.trim();
+      closeWebPortalDrawer();
+      showToast(`Baixando lista "${name}" do Portal Web...`, 'info');
+
+      try {
+        const rawM3u = await fetchM3UWithCorsFallback(url);
+        const parsed = parseM3UText(rawM3u);
+        if (parsed.length === 0) throw new Error('Lista vazia');
+
+        const pushedPl = {
+          id: 'pl-push-' + Date.now(),
+          name,
+          type: 'm3u',
+          url,
+          items: [...parsed.slice(0, 3000), ...VOD_MOVIES_AND_SERIES]
+        };
+        appState.playlists.unshift(pushedPl);
+        appState.activePlaylistId = pushedPl.id;
+        showToast(`Playlist "${name}" sincronizada (${parsed.length} itens)!`);
+        navigateTo('catalog', { catalogType: 'canais' });
+      } catch (err) {
+        showToast(`Falha ao carregar a lista: ${err.message || 'verifique o link e a conexão.'}`, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 6. PLAYER TELA CHEIA & CONTROLE REMOTO (D-PAD + MOUSE + TOQUE)
+    // =========================================================================
+    function openFullscreenPlayer(list, index) {
+      fullPlaylistQueue = list && list.length ? list : initialParsedM3U;
+      fullPlaylistIndex = Math.max(0, index);
+
+      const overlay = document.getElementById('video-player-overlay');
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+
+      loadFullscreenIndex(fullPlaylistIndex);
+    }
+
+    function loadFullscreenIndex(idx) {
+      const item = fullPlaylistQueue[idx];
+      if (!item) return;
+      document.getElementById('player-title').textContent = item.name;
+      document.getElementById('player-badge').textContent = item.category || 'AO VIVO / M3U';
+
+      const loading = document.getElementById('player-loading');
+      loading.classList.remove('hidden');
+
+      if (fullHls) {
+        fullHls.destroy();
+        fullHls = null;
+      }
+
+      const video = document.getElementById('tv-video-element');
+      video.muted = false;
+      fullHls = attachStreamToVideo(
+        video,
+        item.url,
+        () => loading.classList.add('hidden'),
+        () => {
+          loading.classList.add('hidden');
+          showToast('Stream indisponível no navegador. Use "Próximo ▶" para testar outro canal.', 'error');
+        }
+      );
+    }
+
+    function toggleFullscreenMute() {
+      const video = document.getElementById('tv-video-element');
+      const btn = document.getElementById('btn-full-mute');
+      if (!video) return;
+      video.muted = !video.muted;
+      if (btn) btn.textContent = video.muted ? '🔇 Mudo' : '🔊 Áudio';
+    }
+
+    function playAdjacentChannel(delta) {
+      if (!fullPlaylistQueue.length) return;
+      fullPlaylistIndex = (fullPlaylistIndex + delta + fullPlaylistQueue.length) % fullPlaylistQueue.length;
+      loadFullscreenIndex(fullPlaylistIndex);
+    }
+
+    function closePlayer() {
+      const overlay = document.getElementById('video-player-overlay');
+      const video = document.getElementById('tv-video-element');
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      if (fullHls) {
+        fullHls.destroy();
+        fullHls = null;
+      }
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+    }
+
+    function setFocusedElement(el) {
+      if (!el || el.disabled || el.getAttribute('aria-hidden') === 'true') return;
+      document.querySelectorAll('.tv-focusable.is-focused').forEach(p => p.classList.remove('is-focused'));
+      el.classList.add('is-focused');
+      try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
+      const scroller = el.closest('.overflow-y-auto, .overflow-auto, [data-tv-scroll]');
+      if (scroller) {
+        const a = el.getBoundingClientRect(), b = scroller.getBoundingClientRect();
+        if (a.top < b.top + 8) scroller.scrollTop -= (b.top + 8 - a.top);
+        else if (a.bottom > b.bottom - 8) scroller.scrollTop += (a.bottom - (b.bottom - 8));
+      } else {
+        el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+
+    function getVisibleFocusables() {
+      const playerOpen = !document.getElementById('video-player-overlay').classList.contains('hidden');
+      const modalOpen = !document.getElementById('web-portal-modal').classList.contains('hidden');
+      const root = playerOpen ? document.getElementById('video-player-overlay') : modalOpen ? document.getElementById('web-portal-modal') : document.getElementById('app-main');
+      return Array.from(root.querySelectorAll('.tv-focusable, button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'))
+        .filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.hidden'); });
+    }
+
+    function moveSpatialFocus(direction) {
+      const focusables = getVisibleFocusables();
+      if (!focusables.length) return;
+      const current = document.querySelector('.tv-focusable.is-focused') || document.activeElement;
+      if (!current || !focusables.includes(current)) {
+        setFocusedElement(document.querySelector('[data-default-focus="true"]') || focusables[0]);
+        return;
+      }
+      const c = current.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+      let best = null, bestScore = Infinity;
+      for (const candidate of focusables) {
+        if (candidate === current) continue;
+        const r = candidate.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+        const primary = direction === 'ArrowRight' ? dx : direction === 'ArrowLeft' ? -dx : direction === 'ArrowDown' ? dy : -dy;
+        if (primary <= 8) continue;
+        const secondary = (direction === 'ArrowLeft' || direction === 'ArrowRight') ? Math.abs(dy) : Math.abs(dx);
+        const score = primary + secondary * 2.0 + (secondary > primary * 1.8 ? 500 : 0);
+        if (score < bestScore) { bestScore = score; best = candidate; }
+      }
+      if (best) setFocusedElement(best);
+      else {
+        const activeScroll = current.closest('.overflow-y-auto, .overflow-auto');
+        if (activeScroll && (direction === 'ArrowDown' || direction === 'ArrowUp')) activeScroll.scrollBy({ top: direction === 'ArrowDown' ? 180 : -180, behavior: 'smooth' });
+      }
+    }
+
+    function handleTvBack() {
+      if (!document.getElementById('video-player-overlay').classList.contains('hidden')) { closePlayer(); return; }
+      if (!document.getElementById('web-portal-modal').classList.contains('hidden')) { closeWebPortalDrawer(); return; }
+      if (selectedVodItem) { selectedVodItem = null; renderVodGridScreen(document.getElementById('app-main'), catalogType); return; }
+      if (currentScreen === 'add-playlist') { navigateTo('lists'); return; }
+      if (currentScreen === 'lists' || currentScreen === 'settings') { navigateTo('home'); return; }
+      if (currentScreen === 'catalog') { navigateTo('home'); return; }
+      if (currentScreen !== 'home') navigateTo('home');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const key = e.key;
+      const active = document.activeElement;
+      const isTyping = active && (['INPUT', 'TEXTAREA'].includes(active.tagName) || active.isContentEditable);
+      const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+      if (arrows.includes(key)) {
+        if (isTyping && (key === 'ArrowLeft' || key === 'ArrowRight')) return;
+        e.preventDefault(); e.stopPropagation(); moveSpatialFocus(key); return;
+      }
+      if (key === 'Enter' || key === 'Select' || key === ' ') {
+        if (isTyping && key === 'Enter' && active.tagName !== 'BUTTON') return;
+        const focused = document.querySelector('.tv-focusable.is-focused') || active;
+        if (focused && !isTyping) { e.preventDefault(); focused.click(); }
+        return;
+      }
+      if (['Escape', 'Backspace', 'BrowserBack', 'GoBack', 'XF86Back'].includes(key) || [ 8, 10009, 461, 166].includes(e.keyCode)) {
+        if (isTyping && key === 'Backspace') return;
+        e.preventDefault(); handleTvBack(); return;
+      }
+      if (key === 'MediaPlayPause') { const v = document.getElementById('tv-video-element'); if (v) { e.preventDefault(); v.paused ? v.play().catch(()=>{}) : v.pause(); } }
+      if (key === 'MediaTrackNext') { e.preventDefault(); playAdjacentChannel(1); }
+      if (key === 'MediaTrackPrevious') { e.preventDefault(); playAdjacentChannel(-1); }
+    }, true);
+
+    document.addEventListener('mouseover', (e) => {
+      const el = e.target.closest('.tv-focusable');
+      if (el) setFocusedElement(el);
+    });
+
+    // Atualiza relógio do EPG a cada 15 segundos
+    setInterval(() => {
+      const clockEl = document.getElementById('epg-digital-clock');
+      if (clockEl) {
+        clockEl.textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      }
+    }, 15000);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshDeviceFooter();
+      navigateTo('home');
+    });
+  </script>
+</body>
+</html>
