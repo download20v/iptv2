@@ -1219,6 +1219,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function renderLiveTvEpgScreen(container) {
       const pl = getActivePlaylist();
       const allChannels = (pl?.items || []).filter(i => i.type === 'canais');
+      allChannels.forEach(i=>{i.recent=!!historyEntry(i).at;});
       const channels = allChannels.filter(isVisibleCategory);
       if (!channels.length) { container.innerHTML = '<div class="p-8 text-white"><h2 class="text-xl font-bold">Nenhum canal na lista ativa</h2><button class="tv-focusable p-4" onclick="navigateTo(\'lists\')">Gerenciar listas</button><button class="tv-focusable p-4" onclick="navigateTo(\'home\')">Voltar</button></div>'; return; }
 
@@ -1234,7 +1235,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         { id: 'TODOS', label: 'TODOS', count: channels.length, hasArrow: false },
         { id: 'ASSISTIDOS RECENTEMENTE', label: 'Assistidos recentemente', count: channels.filter(c => c.recent).length, hasArrow: false },
         { id: 'FAVORITOS', label: 'Favoritos', count: channels.filter(c => c.favorite).length, hasArrow: false },
-        ...Array.from(dynamicGroupsMap.entries()).map(([grp, cnt]) => ({
+        ...Array.from(dynamicGroupsMap.entries()).sort((a,b)=>Number((tvPrefs.pinnedGroups||[]).includes(b[0]))-Number((tvPrefs.pinnedGroups||[]).includes(a[0]))).map(([grp, cnt]) => ({
           id: grp,
           label: grp,
           count: cnt,
@@ -1472,7 +1473,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const group = String(item.category || '').trim();
         if (group && group.toUpperCase() !== 'ABERTOS') groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
       }
-      const groupCats = [...groupCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 120)
+      const groupCats = [...groupCounts.entries()].sort((a, b) => Number((tvPrefs.pinnedGroups||[]).includes(b[0].toUpperCase()))-Number((tvPrefs.pinnedGroups||[]).includes(a[0].toUpperCase())) || b[1] - a[1]).slice(0, 120)
         .filter(([group]) => !seen.has(group.toLocaleLowerCase('pt-BR')))
         .map(([group]) => ({ id: group, label: group, hasArrow: true }));
       const cats = [...quickCats, ...groupCats];
@@ -1480,7 +1481,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
       let filtered = baseList;
       if (selectedCategory === 'Continue assistindo') {
-        filtered = baseList.filter(i => i.continueWatching);
+        filtered = baseList.filter(i => historyEntry(i).position > 5 && !historyEntry(i).finished);
       } else if (selectedCategory === 'Favoritos') {
         filtered = baseList.filter(i => i.favorite);
       } else if (selectedCategory !== 'Todos' && selectedCategory !== 'Adicionado recentemente') {
@@ -2042,6 +2043,15 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     let parentalUnlocked=false;
     function isParentalBlocked(item){return !!tvPrefs.pinHash && !parentalUnlocked && (tvPrefs.lockedGroups||[]).includes(categoryKey(item));}
     async function pinDigest(pin,salt){const data=new TextEncoder().encode(salt+':'+pin);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');}
+    const playbackHistory=(()=>{try{return JSON.parse(localStorage.getItem('galax_history')||'{}')||{};}catch(_){return {};}})();
+    function historyKey(item){return JSON.stringify([(getActivePlaylist()||{}).id,item.type,item.name,item.category]);}
+    function historyEntry(item){return playbackHistory[historyKey(item)]||{};}
+    function recordPlayback(item,video,finished=false){
+      const key=historyKey(item), old=playbackHistory[key]||{};
+      playbackHistory[key]={at:Date.now(),position:finished?0:(item.type==='canais'?0:(Number.isFinite(video.currentTime)?video.currentTime:old.position||0)),finished};
+      const keys=Object.keys(playbackHistory);if(keys.length>1500){keys.sort((a,b)=>playbackHistory[a].at-playbackHistory[b].at).slice(0,keys.length-1500).forEach(k=>delete playbackHistory[k]);}
+      try{localStorage.setItem('galax_history',JSON.stringify(playbackHistory));}catch(_){}
+    }
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
       appState.showMatches = tvPrefs.sports;
@@ -2099,6 +2109,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         if(tvPrefs.pinHash){button('Desbloquear categorias',async()=>{await verify();parentalUnlocked=true;renderSettingsScreen(container);});button('Bloquear agora',()=>{parentalUnlocked=false;renderSettingsScreen(container);});}
         if(parentalUnlocked&&tvPrefs.pinHash){const groups=[...new Set(((getActivePlaylist()||{}).items||[]).map(categoryKey))].sort();const search=document.createElement('input');search.placeholder='Buscar categoria para bloquear';search.className='tv-focusable w-full p-3 bg-slate-900';panel.appendChild(search);const list=document.createElement('div');panel.appendChild(list);const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{const locked=tvPrefs.lockedGroups||[];const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 bg-white/10 mb-1';b.textContent=(locked.includes(g)?'Bloqueada: ':'Liberada: ')+g;b.onclick=()=>setTvPref('lockedGroups',locked.includes(g)?locked.filter(x=>x!==g):[...locked,g]);list.appendChild(b);});};search.oninput=draw;draw();}
       }
+      else if(settingsSection===5){
+        const pl=getActivePlaylist(), groups=[...new Set(((pl||{}).items||[]).filter(isVisibleCategory).map(categoryKey))].sort();
+        note('Fixe categorias no início do catálogo.');
+        const search=document.createElement('input');search.placeholder='Buscar categoria';search.className='tv-focusable w-full p-3 bg-slate-900';panel.appendChild(search);const list=document.createElement('div');panel.appendChild(list);
+        const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{const pinned=tvPrefs.pinnedGroups||[];const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 bg-white/10 mb-1';b.textContent=(pinned.includes(g)?'★ ':'☆ ')+g;b.onclick=()=>setTvPref('pinnedGroups',pinned.includes(g)?pinned.filter(x=>x!==g):[...pinned,g]);list.appendChild(b);});};search.oninput=draw;draw();
+      }
       else if(settingsSection===14){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
       else if(settingsSection===2){note('Português (Brasil). Outros idiomas ainda não disponíveis.');}
       else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
@@ -2107,6 +2123,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const b=document.createElement('button');b.className='tv-focusable p-3 rounded bg-white/10';b.textContent='Limpar cache do aplicativo';
         b.onclick=async()=>{try{if(!('caches' in window)){showToast('Cache gerenciado indisponível neste navegador.','info');return;}const keys=(await caches.keys()).filter(k=>/^galaxstream[-_]/i.test(k));await Promise.all(keys.map(k=>caches.delete(k)));showToast(keys.length?'Cache limpo.':'Nenhum cache gerenciado encontrado.','info');}catch(e){showToast('Não foi possível limpar o cache.','error');}};panel.appendChild(b);
       }
+      else if(settingsSection===3){option('Automático','livePlayer','auto');option('HTML5 do navegador','livePlayer','native');note('O formato original da URL é preservado.');}
       else if(settingsSection===16){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
     }
@@ -2306,7 +2323,12 @@ function renderGeneralSettings(container) {
 
       const video = document.getElementById('tv-video-element');
       video.muted = false;
-      video.onended=()=>{if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
+      video.ontimeupdate=null;
+      let lastSaved=0, resumed=false;
+      const resume=historyEntry(item);
+      video.onloadedmetadata=()=>{if(!resumed && item.type!=='canais' && resume.position>5 && Number.isFinite(video.duration) && resume.position<video.duration-5){try{video.currentTime=resume.position;}catch(_){}}resumed=true;};
+      video.ontimeupdate=()=>{if(resumed && Date.now()-lastSaved>10000){lastSaved=Date.now();recordPlayback(item,video);}};
+      video.onended=()=>{recordPlayback(item,video,true);if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
       fullHls = attachStreamToVideo(
         video,
         item.url,
@@ -2335,6 +2357,9 @@ function renderGeneralSettings(container) {
     function closePlayer() {
       const overlay = document.getElementById('video-player-overlay');
       const video = document.getElementById('tv-video-element');
+      if(fullPlaylistQueue[fullPlaylistIndex] && video.readyState>0 && !video.ended)recordPlayback(fullPlaylistQueue[fullPlaylistIndex],video);
+      video.ontimeupdate=null;
+      video.onloadedmetadata=null;
       video.onended=null;
       video.onerror=null;
       video.onloadeddata=null;
