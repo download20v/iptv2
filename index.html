@@ -151,6 +151,13 @@
       border: 2px solid rgba(255, 255, 255, 0.15);
     }
 
+
+    /* Barra esportiva fixa no rodapé do app */
+    #sports-ticker { background:linear-gradient(90deg,rgba(18,12,48,.98),rgba(45,12,75,.98)); border-top:1px solid rgba(216,180,254,.28); box-shadow:0 -8px 28px rgba(0,0,0,.28); }
+    .sports-match { min-width:220px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.13); border-radius:12px; padding:8px 11px; }
+    .sports-match-live { border-color:rgba(248,113,113,.65); }
+    @media(max-width:700px){ #sports-ticker .sports-match{min-width:190px} #sports-ticker{padding-left:10px;padding-right:10px} }
+
     .galax-logo-text {
       font-family: 'Outfit', sans-serif;
       font-weight: 900;
@@ -255,6 +262,16 @@
 
   <!-- Área Central Dinâmica -->
   <main id="app-main" class="relative z-10 flex-1 w-full flex flex-col justify-between overflow-hidden"></main>
+
+
+  <!-- Atualizações esportivas globais -->
+  <section id="sports-ticker" class="relative z-30 w-full px-5 md:px-12 py-2 shrink-0">
+    <div class="flex items-center justify-between gap-3 mb-1.5">
+      <div class="flex items-center gap-2 min-w-0"><span class="text-base">⚽</span><h2 class="text-xs sm:text-sm font-black text-white whitespace-nowrap">Futebol • Jogos e horários</h2><span id="sports-feed-status" class="text-[9px] text-purple-200/75 truncate">Carregando calendário…</span></div>
+      <button onclick="refreshSportsTicker(true)" class="tv-focusable text-[10px] font-bold text-purple-100 border border-white/20 rounded-lg px-2 py-1 shrink-0">↻ Atualizar</button>
+    </div>
+    <div id="sports-match-list" class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5" aria-live="polite"><div class="sports-match text-[10px] text-white/70">Buscando partidas…</div></div>
+  </section>
 
   <!-- Rodapé Fixo Global (Fiel às especificações) -->
   <footer id="app-footer" class="relative z-20 w-full px-5 md:px-12 py-2.5 flex flex-col sm:flex-row items-center justify-between text-[11px] sm:text-xs font-semibold text-white/90 gap-1">
@@ -853,7 +870,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           items: defaultCombinedItems
         }
       ],
-      showMatches: true
+      showMatches: false
     };
 
     // Cada instalação recebe um ID virtual local (não é o MAC físico) e uma chave própria.
@@ -2323,9 +2340,85 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       }
     }, 15000);
 
+
+    // Calendário e placares de futebol: feed público ESPN, sem chave de API.
+    const SPORTS_LEAGUES = [
+      { id: 'bra.1', name: 'Brasileirão' },
+      { id: 'bra.copa_do_brasil', name: 'Copa do Brasil' },
+      { id: 'conmebol.libertadores', name: 'Libertadores' },
+      { id: 'uefa.champions', name: 'Champions League' },
+      { id: 'eng.1', name: 'Premier League' },
+      { id: 'esp.1', name: 'La Liga' }
+    ];
+    let sportsTickerBusy = false;
+    let sportsTickerTimer = null;
+    function sportsDateKey(date) {
+      return date.getFullYear() + String(date.getMonth()+1).padStart(2,'0') + String(date.getDate()).padStart(2,'0');
+    }
+    function sportsEscape(value) {
+      return String(value ?? '').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+    }
+    function sportsMatchTime(event) {
+      const status = event?.status?.type;
+      if (status?.state === 'in') return status.shortDetail || 'AO VIVO';
+      if (status?.completed) return status?.shortDetail || 'Encerrado';
+      const date = new Date(event.date);
+      return Number.isNaN(date.getTime()) ? 'Horário a confirmar' : date.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    }
+    async function refreshSportsTicker(manual = false) {
+      const list = document.getElementById('sports-match-list');
+      const label = document.getElementById('sports-feed-status');
+      if (!list || sportsTickerBusy) return;
+      sportsTickerBusy = true;
+      if (manual) label.textContent = 'Atualizando…';
+      try {
+        const start = new Date();
+        const end = new Date(start); end.setDate(end.getDate()+6);
+        const dates = sportsDateKey(start)+'-'+sportsDateKey(end);
+        const results = await Promise.allSettled(SPORTS_LEAGUES.map(async league => {
+          const url = 'https://site.api.espn.com/apis/site/v2/sports/soccer/'+encodeURIComponent(league.id)+'/scoreboard?dates='+dates+'&limit=100';
+          const response = await fetch(url,{cache:'no-store'});
+          if (!response.ok) throw new Error('HTTP '+response.status);
+          const data = await response.json();
+          return (data.events || []).map(event => ({event,league:league.name}));
+        }));
+        const matches = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+        const unique = new Map();
+        matches.forEach(item => unique.set(item.event.id,item));
+        const sorted = [...unique.values()].sort((a,b)=>new Date(a.event.date)-new Date(b.event.date)).slice(0,30);
+        if (!sorted.length) {
+          list.innerHTML = '<div class="sports-match text-[10px] text-white/70">Nenhuma partida encontrada para as competições consultadas nos próximos 7 dias.</div>';
+          label.textContent = 'Calendário consultado • '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+        } else {
+          list.innerHTML = sorted.map(({event,league}) => {
+            const comp = event.competitions?.[0] || {};
+            const competitors = comp.competitors || [];
+            const home = competitors.find(team=>team.homeAway==='home') || competitors[0] || {};
+            const away = competitors.find(team=>team.homeAway==='away') || competitors[1] || {};
+            const state = event.status?.type?.state;
+            const live = state === 'in';
+            const score = team => team.score ?? '—';
+            return '<article class="sports-match '+(live?'sports-match-live':'')+'">'+
+              '<div class="flex items-center justify-between gap-2 mb-1"><span class="text-[9px] font-extrabold text-purple-200 truncate">'+sportsEscape(league)+'</span><span class="text-[9px] font-black '+(live?'text-red-300':'text-emerald-200')+'">'+sportsEscape(live?'● AO VIVO':event.status?.type?.completed?'ENCERRADO':'PRÓXIMO')+'</span></div>'+
+              '<div class="flex items-center justify-between gap-2 text-[10px] font-extrabold text-white"><span class="truncate flex-1">'+sportsEscape(home.team?.shortDisplayName || home.team?.displayName || 'A definir')+'</span><span class="tabular-nums text-sm">'+sportsEscape(score(home))+' × '+sportsEscape(score(away))+'</span><span class="truncate flex-1 text-right">'+sportsEscape(away.team?.shortDisplayName || away.team?.displayName || 'A definir')+'</span></div>'+
+              '<div class="text-[9px] text-white/65 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';
+          }).join('');
+          label.textContent = sorted.length+' partidas • atualizado '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+        }
+      } catch (error) {
+        label.textContent = 'Não foi possível atualizar agora';
+        if (!list.children.length || manual) list.innerHTML = '<div class="sports-match text-[10px] text-white/70">Falha ao consultar os jogos. Tente novamente mais tarde.</div>';
+      } finally {
+        sportsTickerBusy = false;
+      }
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       refreshDeviceFooter();
       navigateTo('home');
+      refreshSportsTicker();
+      if (sportsTickerTimer) clearInterval(sportsTickerTimer);
+      sportsTickerTimer = setInterval(() => refreshSportsTicker(), 10 * 60 * 1000);
     });
   </script>
 </body>
