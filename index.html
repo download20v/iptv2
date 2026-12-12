@@ -2056,9 +2056,14 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     
-    const tvPrefs = (() => { try { return Object.assign({ theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
+    const tvPrefs = (() => { try { return Object.assign({ language:'pt-BR', theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
     let settingsSection = 0;
     const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajuste do player'];
+    const languageNames={"pt-BR":"Português (Brasil)","pt-PT":"Português (Portugal)","en":"English","es":"Español","fr":"Français","it":"Italiano","de":"Deutsch","ar":"العربية"};
+    const languageTitles={"pt-BR":"Configurações","pt-PT":"Definições","en":"Settings","es":"Configuración","fr":"Paramètres","it":"Impostazioni","de":"Einstellungen","ar":"الإعدادات"};
+    const languageLabels={"pt-PT":["Informação geral","Alterar imagem de fundo","Alterar idioma","Alterar formato de transmissão","Gerir categorias","Categorias rápidas","Categorias personalizadas","Alterar PIN","Limpar armazenamento","Definições de hora","Destaques da página inicial","EPG do canal selecionado","EPG na hora do servidor","Usar API TMDB","Próximo episódio automático","Modo RTL","Cancelar subscrição","Definições do leitor"],"en":["General information","Change background","Change language","Stream format","Manage categories","Quick categories","Custom categories","Change PIN","Clear storage","Time settings","Home highlights","Focused channel EPG","Server time EPG","Use TMDB API","Auto next episode","RTL mode","Cancel subscription","Player settings"],"es":["Información general","Cambiar fondo","Cambiar idioma","Formato de transmisión","Gestionar categorías","Categorías rápidas","Categorías personalizadas","Cambiar PIN","Borrar almacenamiento","Ajustes de hora","Destacados de inicio","EPG del canal seleccionado","EPG en hora del servidor","Usar API TMDB","Siguiente episodio automático","Modo RTL","Cancelar suscripción","Ajustes del reproductor"],"fr":["Informations générales","Changer le fond","Changer la langue","Format du flux","Gérer les catégories","Catégories rapides","Catégories personnalisées","Modifier le PIN","Vider le stockage","Réglages horaires","Accueil à la une","EPG de la chaîne sélectionnée","EPG à l’heure du serveur","Utiliser API TMDB","Épisode suivant automatique","Mode RTL","Annuler abonnement","Réglages du lecteur"],"it":["Informazioni generali","Cambia sfondo","Cambia lingua","Formato flusso","Gestisci categorie","Categorie rapide","Categorie personalizzate","Cambia PIN","Cancella memoria","Impostazioni orario","In evidenza","EPG canale selezionato","EPG ora server","Usa API TMDB","Prossimo episodio automatico","Modalità RTL","Annulla abbonamento","Impostazioni lettore"],"de":["Allgemeine Informationen","Hintergrund ändern","Sprache ändern","Streamformat","Kategorien verwalten","Schnellkategorien","Eigene Kategorien","PIN ändern","Speicher leeren","Zeiteinstellungen","Startseiten-Highlights","EPG des gewählten Senders","EPG in Serverzeit","TMDB API verwenden","Nächste Folge automatisch","RTL-Modus","Abo kündigen","Player-Einstellungen"],"ar":["معلومات عامة","تغيير الخلفية","تغيير اللغة","صيغة البث","إدارة الفئات","فئات سريعة","فئات مخصصة","تغيير الرمز","مسح التخزين","إعدادات الوقت","أبرز محتويات الرئيسية","دليل القناة المحددة","دليل بتوقيت الخادم","استخدام TMDB","الحلقة التالية تلقائياً","وضع RTL","إلغاء الاشتراك","إعدادات المشغل"]};
+    function currentLocale(){return Object.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
+    function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
     function isVisibleCategory(item) {
       const pl = getActivePlaylist();
@@ -2082,7 +2087,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       appState.showMatches = tvPrefs.sports;
       const ticker = document.getElementById('sports-ticker');
       if(ticker) ticker.style.display = tvPrefs.sports ? '' : 'none';
-      document.documentElement.dir = tvPrefs.rtl ? 'rtl' : 'ltr';
+      document.documentElement.lang=currentLocale();
+      document.documentElement.dir = (currentLocale()==='ar'||tvPrefs.rtl) ? 'rtl' : 'ltr';
     }
     function setTvPref(key,value) {
       tvPrefs[key]=value;
@@ -2099,10 +2105,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function renderSettingsScreen(container) {
       container.innerHTML='<div class="w-full h-full min-h-0 flex flex-col px-4 md:px-10 py-3"><header class="flex items-center gap-3 mb-3"><button onclick="navigateTo(\'home\')" class="tv-focusable px-4 py-2 rounded-xl bg-white/10">←</button><h1 class="text-2xl font-black">Configurações</h1></header><div class="flex flex-1 min-h-0 gap-4"><aside class="w-2/5 max-w-sm overflow-y-auto no-scrollbar space-y-2 p-1" id="settings-nav"></aside><section id="settings-panel" class="flex-1 min-w-0 overflow-y-auto p-2"></section></div></div>';
       const nav=document.getElementById('settings-nav'), panel=document.getElementById('settings-panel');
-      settingsLabels.forEach((label,index)=>{const b=document.createElement('button');b.id='settings-nav-'+index;b.className='tv-focusable w-full text-left px-4 py-3 rounded-xl border border-white/20 font-bold text-sm '+(index===settingsSection?'bg-white text-slate-950':'bg-slate-950/70 text-white');b.textContent=label;b.onclick=()=>selectSettingsSection(index);nav.appendChild(b);});
+      container.querySelector('h1').textContent=languageTitles[currentLocale()];
+      localizedSettings().forEach((label,index)=>{const b=document.createElement('button');b.id='settings-nav-'+index;b.className='tv-focusable w-full text-left px-4 py-3 rounded-xl border border-white/20 font-bold text-sm '+(index===settingsSection?'bg-white text-slate-950':'bg-slate-950/70 text-white');b.textContent=label;b.onclick=()=>selectSettingsSection(index);nav.appendChild(b);});
       const active=document.getElementById('settings-nav-'+settingsSection); if(active) nav.scrollTop=Math.max(0,active.offsetTop-nav.offsetTop-60);
       if(settingsSection===0){renderGeneralSettings(panel);return;}
-      const heading=document.createElement('h2');heading.className='text-xl font-black mb-4';heading.textContent=settingsLabels[settingsSection];panel.appendChild(heading);
+      const heading=document.createElement('h2');heading.className='text-xl font-black mb-4';heading.textContent=localizedSettings()[settingsSection];panel.appendChild(heading);
       const note=(str)=>{const p=document.createElement('p');p.className='text-sm text-purple-100 mb-4';p.textContent=str;panel.appendChild(p);};
       const option=(label,key,value)=>{const b=document.createElement('button');b.className='tv-focusable block w-full text-left px-4 py-3 mb-2 rounded-xl border border-white/25 '+(tvPrefs[key]===value?'bg-white text-slate-950':'bg-white/10');b.textContent=label;b.onclick=()=>setTvPref(key,value);panel.appendChild(b);};
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
@@ -2142,7 +2149,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       }
       else if(settingsSection===13){note('Integração TMDB suspensa nesta versão comercial. O catálogo utiliza os dados da lista IPTV.');}
       else if(settingsSection===14){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
-      else if(settingsSection===2){note('Português (Brasil). Outros idiomas ainda não disponíveis.');}
+      else if(settingsSection===2){for(const [code,label] of Object.entries(languageNames))option(label,'language',code);}
       else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
       else if(settingsSection===8){
         note('Limpa somente o cache HTTP gerenciado pelo aplicativo, quando disponível. Não apaga listas, identificação ou licenças.');
@@ -2584,6 +2591,7 @@ function renderGeneralSettings(container) {
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      applyTvPrefs();
       refreshDeviceFooter();
       navigateTo('home');
       refreshSportsTicker();
