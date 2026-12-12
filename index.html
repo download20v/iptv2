@@ -654,6 +654,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function detectPlaylistItemType(group = '', title = '', url = '') {
       const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       const g = normalize(group), t = normalize(title), u = normalize(url);
+      const kind=u.match(/[?&]kind=(canais|filmes|series)(?:&|$)/);if(kind)return kind[1];
       if (/(^|\/)(series|serie|tvshows?)(\/|$)/.test(u) || /\b(s\d{1,2}e\d{1,2}|temporada|episodios?|episode)\b/.test(t)) return 'series';
       if (/(^|\/)(movie|movies|filmes?|vod)(\/|$)/.test(u)) return 'filmes';
       if (/(serie|series|novela|dorama|turca|tv show|tvshow|temporada|episodio|anime)/.test(g)) return 'series';
@@ -693,10 +694,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             category: group,
             subCategories: ['Todos', group],
             name: title || `Canal ${items.length + 1}`,
-            year: '2026',
-            rating: '4.8',
+            year: '',
+            rating: '',
             seasons: 1,
-            recent: items.length < 2,
+            recent: false,
             favorite: false,
             continueWatching: false,
             logo: logoMatch && logoMatch[1]
@@ -754,7 +755,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             id: (idMatch && idMatch[1] ? idMatch[1] + '-' : 'm3u-') + lineIndex + '-' + Math.random().toString(36).slice(2, 6),
             type, number: numMatch ? numMatch[1] : String(100 + items.length).padStart(3, '0'),
             category: group, subCategories: ['Todos', group], name: title || `Canal ${items.length + 1}`,
-            year: '2026', rating: '4.8', seasons: 1, recent: items.length < 2,
+            year: '', rating: '', seasons: 1, recent: false,
             favorite: false, continueWatching: false,
             logo: logoMatch && logoMatch[1] ? logoMatch[1] : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
             tvgId: idMatch?.[1] || '', epg: []
@@ -960,8 +961,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     const playbackImports = new Map();
+    const temporaryPlaylistSources = new Map();
     async function importPlaybackSource(source) {
-      const response = await fetch('https://galaxstream-xc-proxy.onrender.com/m3u', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:source})});
+      const xc=typeof source==='object'&&source.server;
+      const response = await fetch('https://galaxstream-xc-proxy.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(xc?source:{url:source})});
       const data=await response.json();
       if(!response.ok||!data.playlist)throw Error(data.error||'Falha ao atualizar transmissão');
       return parseM3UText(data.playlist);
@@ -970,7 +973,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if(!videoEl||!url)return null;
       const pl=getActivePlaylist();
       const old=pl?.items?.find(x=>x.url===url);
-      const source=pl?.url;
+      const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
       if(old && pl.id.startsWith('cloud-') && /^http:/i.test(url)){
         let stopped=false,engine=null;
         const key='cloud-session:'+pl.id;
@@ -989,23 +992,13 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         resolve().catch(e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');});
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
-      const canRefresh=old && typeof source==='string' && /^https?:\/\//i.test(source) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url)) && (pl.type!=='xc'||/get\.php/i.test(source));
+      const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
       if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
-      let stopped=false,engine=null;
-      const key=pl.id+'|'+source;
-      let cached=playbackImports.get(key);
-      if(!cached||Date.now()-cached.time>3600000){
-        const promise=importPlaybackSource(source);
-        cached={time:Date.now(),promise};playbackImports.set(key,cached);
-        promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
-      }
-      cached.promise.then(items=>{
-        if(stopped||!videoEl.isConnected)return;
-        const matches=items.filter(x=>x.name===old.name&&x.category===old.category);
-        const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);
-        if(!match)throw Error('Canal não encontrado na lista atualizada');
-        engine=attachResolvedStream(videoEl,match.url,onReady,onError);
-      }).catch(e=>{if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');});
+      let stopped=false,engine=null,retried=false;
+      const key=pl.id;
+      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh();});};
+      const refresh=async()=>{try{let cached=playbackImports.get(key);if(!cached||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source);cached={time:Date.now(),promise};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
+      if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
     }
     function attachResolvedStream(videoEl, url, onReady, onError) {
@@ -1459,6 +1452,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const target = pl.items.find(i => i.id === id);
       if (target) {
         target.favorite = !target.favorite;
+        persistImportedLists();
         showToast(target.favorite ? `${target.name} adicionado aos Favoritos!` : 'Removido dos Favoritos.');
         renderLiveTvEpgScreen(document.getElementById('app-main'));
       }
@@ -1483,7 +1477,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       }
       const groupCats = [...groupCounts.entries()].sort((a, b) => Number((tvPrefs.pinnedGroups||[]).includes(b[0].toUpperCase()))-Number((tvPrefs.pinnedGroups||[]).includes(a[0].toUpperCase())) || b[1] - a[1]).slice(0, 120)
         .filter(([group]) => !seen.has(group.toLocaleLowerCase('pt-BR')))
-        .map(([group]) => ({ id: group, label: group, hasArrow: true }));
+        .map(([group]) => ({ id: group, label: categoryLabel(group.toUpperCase()), hasArrow: true }));
       const cats = [...quickCats, ...groupCats];
       window._vodCategories = cats.map(c => c.id);
 
@@ -1661,7 +1655,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                   ▶ Assistir Agora
                 </button>
                 <button
-                  onclick="selectedVodItem.favorite = !selectedVodItem.favorite; showToast(selectedVodItem.favorite ? 'Adicionado aos Favoritos!' : 'Removido dos Favoritos.'); renderVodGridScreen(document.getElementById('app-main'), '${type}')"
+                  onclick="selectedVodItem.favorite = !selectedVodItem.favorite; persistImportedLists(); showToast(selectedVodItem.favorite ? 'Adicionado aos Favoritos!' : 'Removido dos Favoritos.'); renderVodGridScreen(document.getElementById('app-main'), '${type}')"
                   class="px-4 py-3 rounded-2xl bg-white/10 text-white font-extrabold text-sm cursor-pointer">
                   ${item.favorite ? '★ Favorito' : '☆ Favoritar'}
                 </button>
@@ -1771,6 +1765,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function deletePlaylistById(plId) {
       appState.playlists = appState.playlists.filter(p => p.id !== plId);
+      temporaryPlaylistSources.delete(plId);playbackImports.delete(plId);
       if (appState.activePlaylistId === plId && appState.playlists.length > 0) {
         appState.activePlaylistId = appState.playlists[0].id;
       }
@@ -1946,10 +1941,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
       try {
         let parsedItems = [];
-        let urlLabel = '';
+        let urlLabel = '', temporarySource=null;
 
         if (addPlaylistMode === 'm3u') {
           urlLabel = document.getElementById('new-pl-url').value.trim();
+          temporarySource=urlLabel;
           setLoaderStatus('Importando lista pelo servidor seguro…');
           const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
           const result=await response.json();
@@ -1959,7 +1955,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
           const user = document.getElementById('new-xc-user').value.trim();
           const pass = document.getElementById('new-xc-pass').value.trim();
-          urlLabel = `${server}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=ts`;
+          temporarySource={server,user,pass};
+          urlLabel=server;
           setLoaderStatus('Conectando à Conta XC pelo servidor seguro…');
           const response = await fetch('https://galaxstream-xc-proxy.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});
           const result=await response.json();
@@ -1987,6 +1984,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         };
 
         appState.playlists.unshift(newPl);
+        if(temporarySource)temporaryPlaylistSources.set(newPl.id,temporarySource);
         appState.activePlaylistId = newPl.id;
         await persistImportedLists();
         selectedCategory = 'TODOS';
