@@ -889,7 +889,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     let selectedCategory = 'TODOS';
     let selectedEpgDay = '5';
     let activeLiveChannelId = null;
-    let isMiniMuted = false;
+    let isMiniMuted = true;
     let vodSearchQuery = '';
     let vodSortOrder = 'default';
     let selectedVodItem = null;
@@ -983,7 +983,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function attachStreamToVideo(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
-      const live = catalogType === 'canais';
+      const live = videoEl.id === 'epg-mini-player' || (fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type === 'canais') || catalogType === 'canais';
       const mode = live ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
       const hls = typeof Hls !== 'undefined' && Hls.isSupported();
       const ts = typeof mpegts !== 'undefined' && mpegts.isSupported();
@@ -994,11 +994,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const file = /\.(mp4|m4v|webm|mp3|aac|m4a|ogg|ogv|mov|mkv)(?:$|[?#])/i.test(url);
       let order = hintHls ? (nativeHls ? ['native','hls','ts'] : ['hls','native','ts']) :
         hintTs || hintFlv ? ['ts','native','hls'] : file ? ['native','hls','ts'] :
-        live ? ['native','hls','ts'] : ['native','hls','ts'];
+        live ? ['ts','hls','native'] : ['native','hls','ts'];
       if (mode === 'native') order = ['native'];
       order = order.filter(x => x === 'native' || (x === 'hls' ? hls : ts));
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
-      const play=()=>{try{const p=videoEl.play();if(p&&p.catch)p.catch(()=>{});}catch(_){}};
+      let reason='Sem resposta da transmissão';
+      const play=()=>{try{const p=videoEl.play();if(p&&p.catch)p.catch(e=>{if(e.name==='NotAllowedError'&&!stopped){videoEl.muted=true;try{const retry=videoEl.play();if(retry&&retry.catch)retry.catch(()=>{});}catch(_){}}});}catch(_){}};
       const clean=()=>{
         generation++; clearTimeout(timer); clearInterval(watchdog);
         videoEl.removeEventListener('playing',playing); videoEl.removeEventListener('loadeddata',loaded); videoEl.removeEventListener('error',failed);
@@ -1007,12 +1008,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       };
       function playing(){loaded();}
       function loaded(){if(stopped)return;clearTimeout(timer);if(!ready){ready=true;if(onReady)onReady();}play();}
-      function failed(){advance();}
+      function failed(){reason='Erro de mídia '+(videoEl.error?videoEl.error.code:'desconhecido');advance();}
       function advance(){
         if(stopped)return;
         clean();
         if(!videoEl.isConnected){stopped=true;return;}
-        if(index>=order.length){if(!live || round++>=1){stopped=true;if(onError)onError();return;}index=0;}
+        if(index>=order.length){if(!live || round++>=1){stopped=true;if(onError)onError(reason);return;}index=0;}
         const token=generation;
         timer=setTimeout(()=>{if(!stopped&&token===generation)start();},round?1200:100);
       }
@@ -1031,11 +1032,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             engine=p;
             p.on(Hls.Events.MEDIA_ATTACHED,()=>{if(valid())p.loadSource(url);});
             p.on(Hls.Events.MANIFEST_PARSED,()=>{if(valid())play();});
-            p.on(Hls.Events.ERROR,(_,d)=>{if(!valid()||!d.fatal)return;if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
+            p.on(Hls.Events.ERROR,(_,d)=>{if(!valid()||!d.fatal)return;reason='HLS: '+(d.details||d.type||'erro');if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
             p.attachMedia(videoEl);
           }else if(kind==='ts'){
             const p=mpegts.createPlayer({type:hintFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:384,liveBufferLatencyChasing:live,autoCleanupSourceBuffer:true});
-            engine=p;p.on(mpegts.Events.ERROR,()=>{if(valid())advance();});p.attachMediaElement(videoEl);p.load();play();
+            engine=p;p.on(mpegts.Events.ERROR,(type,detail)=>{if(valid()){reason='MPEG-TS: '+String(detail||type||'erro');advance();}});p.attachMediaElement(videoEl);p.load();play();
           }else{videoEl.src=url;videoEl.load();play();}
         }catch(_){if(valid())advance();}
       }
@@ -1442,8 +1443,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         () => {
           if (statusLabel) statusLabel.textContent = 'AO VIVO';
         },
-        () => {
-          if (statusLabel) statusLabel.textContent = 'Stream Indisponível';
+        (reason) => {
+          if (statusLabel) statusLabel.textContent = reason || 'Stream Indisponível';
         }
       );
     }
@@ -2300,6 +2301,7 @@ function renderGeneralSettings(container) {
     // 6. PLAYER TELA CHEIA & CONTROLE REMOTO (D-PAD + MOUSE + TOQUE)
     // =========================================================================
     function openFullscreenPlayer(list, index) {
+      if (miniHls) { miniHls.destroy(); miniHls = null; }
       fullPlaylistQueue = (list || []).filter(i=>!isParentalBlocked(i));
       if(!fullPlaylistQueue.length){showToast('Nenhum conteúdo disponível.','error');return;}
       fullPlaylistIndex = Math.max(0, Math.min(index,fullPlaylistQueue.length-1));
@@ -2337,9 +2339,9 @@ function renderGeneralSettings(container) {
         video,
         item.url,
         () => loading.classList.add('hidden'),
-        () => {
+        (reason) => {
           loading.classList.add('hidden');
-          showToast('Stream indisponível no navegador. Use "Próximo ▶" para testar outro canal.', 'error');
+          showToast('Falha de reprodução: '+(reason||'transmissão indisponível')+'.', 'error');
         }
       );
     }
@@ -2376,6 +2378,7 @@ function renderGeneralSettings(container) {
       }
       overlay.classList.add('hidden');
       overlay.classList.remove('flex');
+      if(currentScreen==='catalog' && catalogType==='canais') renderLiveTvEpgScreen(document.getElementById('app-main'));
     }
 
     function setFocusedElement(el) {
