@@ -1241,7 +1241,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         { id: 'FAVORITOS', label: 'Favoritos', count: channels.filter(c => c.favorite).length, hasArrow: false },
         ...Array.from(dynamicGroupsMap.entries()).sort((a,b)=>Number((tvPrefs.pinnedGroups||[]).includes(b[0]))-Number((tvPrefs.pinnedGroups||[]).includes(a[0]))).map(([grp, cnt]) => ({
           id: grp,
-          label: grp,
+          label: categoryLabel(grp),
           count: cnt,
           hasArrow: grp !== 'AGENDA ESPORTIVA',
           icon: grp === 'AGENDA ESPORTIVA' ? '⚽' : ''
@@ -2058,6 +2058,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
     function formatAppClock(date){const opts={hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12'};if(['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone))opts.timeZone=tvPrefs.timeZone;return date.toLocaleTimeString(currentLocale(),opts);}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
+    function categoryLabel(group){const pl=getActivePlaylist();return (tvPrefs.categoryAliases||{})[pl?.id]?.[group]||group;}
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
     function isVisibleCategory(item) {
       const pl = getActivePlaylist();
@@ -2140,6 +2141,16 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         note('Fixe categorias no início do catálogo.');
         const search=document.createElement('input');search.placeholder='Buscar categoria';search.className='tv-focusable w-full p-3 bg-slate-900';panel.appendChild(search);const list=document.createElement('div');panel.appendChild(list);
         const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{const pinned=tvPrefs.pinnedGroups||[];const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 bg-white/10 mb-1';b.textContent=(pinned.includes(g)?'★ ':'☆ ')+g;b.onclick=()=>setTvPref('pinnedGroups',pinned.includes(g)?pinned.filter(x=>x!==g):[...pinned,g]);list.appendChild(b);});};search.oninput=draw;draw();
+      }
+      else if(settingsSection===6){
+        const pl=getActivePlaylist();if(!pl){note('Importe uma lista primeiro.');return;}
+        note('Renomeie categorias nesta lista sem alterar os dados do fornecedor.');
+        const groups=[...new Set((pl.items||[]).filter(isVisibleCategory).map(categoryKey))].sort();
+        const select=document.createElement('select');select.className='tv-focusable block w-full p-3 mb-2 bg-slate-900';
+        for(const g of groups){const o=document.createElement('option');o.value=g;o.textContent=g;select.appendChild(o);}panel.appendChild(select);
+        const name=document.createElement('input');name.className='tv-focusable block w-full p-3 mb-2 bg-slate-900';name.placeholder='Nome personalizado';name.maxLength=80;panel.appendChild(name);
+        const save=document.createElement('button');save.className='tv-focusable block w-full p-3 bg-white/10';save.textContent='Salvar nome personalizado';save.onclick=()=>{const n=name.value.trim();if(!select.value||!n||/[<>"'&]/.test(n)){showToast('Nome inválido.','error');return;}const aliases={...(tvPrefs.categoryAliases||{})};aliases[pl.id]={...(aliases[pl.id]||{}),[select.value]:n};setTvPref('categoryAliases',aliases);};panel.appendChild(save);
+        const reset=document.createElement('button');reset.className='tv-focusable block w-full p-3 mt-2 bg-white/10';reset.textContent='Restaurar nomes originais';reset.onclick=()=>{const aliases={...(tvPrefs.categoryAliases||{})};delete aliases[pl.id];setTvPref('categoryAliases',aliases);};panel.appendChild(reset);
       }
       else if(settingsSection===13){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
       else if(settingsSection===2){for(const [code,label] of Object.entries(languageNames))option(label,'language',code);}
