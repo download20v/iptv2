@@ -1229,6 +1229,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         { id: 'TODOS', label: 'TODOS', count: channels.length, hasArrow: false },
         { id: 'ASSISTIDOS RECENTEMENTE', label: 'Assistidos recentemente', count: channels.filter(c => c.recent).length, hasArrow: false },
         { id: 'FAVORITOS', label: 'Favoritos', count: channels.filter(c => c.favorite).length, hasArrow: false },
+        ...customCollections().map(g=>({id:'@custom:'+g.id,label:g.name,count:channels.filter(i=>g.groups.includes(categoryKey(i))).length,hasArrow:true})),
         ...Array.from(dynamicGroupsMap.entries()).sort((a,b)=>Number((tvPrefs.pinnedGroups||[]).includes(b[0]))-Number((tvPrefs.pinnedGroups||[]).includes(a[0]))).map(([grp, cnt]) => ({
           id: grp,
           label: categoryLabel(grp),
@@ -1244,7 +1245,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       } else if (selectedCategory === 'FAVORITOS') {
         filtered = channels.filter(c => c.favorite);
       } else if (selectedCategory !== 'TODOS') {
-        const byCat = channels.filter(c => (c.category || '').toUpperCase() === selectedCategory.toUpperCase());
+        const custom=customCollection(selectedCategory);
+        const byCat = channels.filter(c => custom?custom.groups.includes(categoryKey(c)):categoryKey(c)===selectedCategory.toUpperCase());
         filtered = byCat;
       }
       if (!filtered.length) { container.innerHTML = '<div class="p-8 text-white"><p>Nenhum canal nesta categoria.</p><button class="tv-focusable p-4" onclick="navigateTo(\'catalog\',{catalogType:\'canais\'})">Ver todos os canais</button><button class="tv-focusable p-4" onclick="navigateTo(\'home\')">Voltar</button></div>'; return; }
@@ -1481,7 +1483,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const groupCats = [...groupCounts.entries()].sort((a, b) => Number((tvPrefs.pinnedGroups||[]).includes(b[0].toUpperCase()))-Number((tvPrefs.pinnedGroups||[]).includes(a[0].toUpperCase())) || b[1] - a[1]).slice(0, 120)
         .filter(([group]) => !seen.has(group.toLocaleLowerCase('pt-BR')))
         .map(([group]) => ({ id: group, label: categoryLabel(group.toUpperCase()), hasArrow: true }));
-      const cats = [...quickCats, ...groupCats];
+      const cats = [...quickCats, ...customCollections().map(g=>({id:'@custom:'+g.id,label:g.name,hasArrow:true})), ...groupCats];
       window._vodCategories = cats.map(c => c.id);
 
       let filtered = baseList;
@@ -1490,7 +1492,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       } else if (selectedCategory === 'Favoritos') {
         filtered = baseList.filter(i => i.favorite);
       } else if (selectedCategory !== 'Todos' && selectedCategory !== 'Adicionado recentemente') {
-        const byCat = baseList.filter(i =>
+        const custom=customCollection(selectedCategory);
+        const byCat = baseList.filter(i => custom?custom.groups.includes(categoryKey(i)):
           (i.category || '').toLowerCase() === selectedCategory.toLowerCase() ||
           (i.subCategories || []).some(s => s.toLowerCase() === selectedCategory.toLowerCase())
         );
@@ -1565,7 +1568,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 if (cat.id === 'Continue assistindo') count = baseList.filter(i => i.continueWatching).length;
                 else if (cat.id === 'Favoritos') count = baseList.filter(i => i.favorite).length;
                 else if (cat.id !== 'Todos' && cat.id !== 'Adicionado recentemente') {
-                  count = baseList.filter(i =>
+                  const custom=customCollection(cat.id);
+                  count = baseList.filter(i => custom?custom.groups.includes(categoryKey(i)):
                     (i.category || '').toLowerCase() === cat.id.toLowerCase() ||
                     (i.subCategories || []).some(s => s.toLowerCase() === cat.id.toLowerCase())
                   ).length;
@@ -2073,6 +2077,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     async function importXmltv(pl,source){if(!pl||!source)throw Error('Informe uma fonte XMLTV');const response=await fetch('https://galaxstream-xc-proxy.onrender.com/epg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(typeof source==='string'?{url:source}:source)});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Guia indisponível');}const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror')||xml.documentElement.localName!=='tv')throw Error('Guia XMLTV inválido');const channels=new Map();for(const item of pl.items||[]){if(item.type==='canais'&&item.tvgId){const key=item.tvgId.trim().toLowerCase();if(!channels.has(key))channels.set(key,[]);channels.get(key).push(item);}}const programs=new Map();let count=0;const now=Date.now();for(const p of xml.getElementsByTagName('programme')){const key=(p.getAttribute('channel')||'').trim().toLowerCase();if(!channels.has(key))continue;const start=xmltvTime(p.getAttribute('start')),end=xmltvTime(p.getAttribute('stop'));if(!start||!end||end.stamp<=start.stamp||end.stamp<now-86400000||start.stamp>now+8*86400000)continue;const title=(p.getElementsByTagName('title')[0]?.textContent||'').trim().slice(0,300);if(!title)continue;if(!programs.has(key))programs.set(key,[]);const group=programs.get(key);if(group.length>=400||count>=50000)continue;group.push({title,startMs:start.stamp,endMs:end.stamp,offset:start.offset,endOffset:end.offset});count++;}if(!count)throw Error('Nenhum programa com identificador e horário compatíveis encontrado');for(const [key,items] of channels){const group=(programs.get(key)||[]).sort((a,b)=>a.startMs-b.startMs);for(const item of items)item.epg=group;}await persistImportedLists();return count;}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryLabel(group){const pl=getActivePlaylist();return (tvPrefs.categoryAliases||{})[pl?.id]?.[group]||group;}
+    function customCollections(){return ((tvPrefs.customCollections||{})[getActivePlaylist()?.id]||[]).filter(g=>g&&typeof g.id==='string'&&Array.isArray(g.groups));}
+    function customCollection(id){return customCollections().find(g=>'@custom:'+g.id===id);}
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
     function isVisibleCategory(item) {
       const pl = getActivePlaylist();
@@ -2165,6 +2171,21 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const name=document.createElement('input');name.className='tv-focusable block w-full p-3 mb-2 bg-slate-900';name.placeholder='Nome personalizado';name.maxLength=80;panel.appendChild(name);
         const save=document.createElement('button');save.className='tv-focusable block w-full p-3 bg-white/10';save.textContent='Salvar nome personalizado';save.onclick=()=>{const n=name.value.trim();if(!select.value||!n||/[<>"'&]/.test(n)){showToast('Nome inválido.','error');return;}const aliases={...(tvPrefs.categoryAliases||{})};aliases[pl.id]={...(aliases[pl.id]||{}),[select.value]:n};setTvPref('categoryAliases',aliases);};panel.appendChild(save);
         const reset=document.createElement('button');reset.className='tv-focusable block w-full p-3 mt-2 bg-white/10';reset.textContent='Restaurar nomes originais';reset.onclick=()=>{const aliases={...(tvPrefs.categoryAliases||{})};delete aliases[pl.id];setTvPref('categoryAliases',aliases);};panel.appendChild(reset);
+        const heading2=document.createElement('h3');heading2.className='font-bold mt-5 mb-2';heading2.textContent='Grupos personalizados';panel.appendChild(heading2);
+        note('Crie grupos com uma ou mais categorias existentes. As restrições de visibilidade e PIN continuam válidas.');
+        const collections=customCollections();
+        const update=next=>{const all={...(tvPrefs.customCollections||{})};all[pl.id]=next;setTvPref('customCollections',all);};
+        const editing=document.createElement('select');editing.className='tv-focusable block w-full p-3 bg-slate-900';const opt=document.createElement('option');opt.value='';opt.textContent='Novo grupo';editing.appendChild(opt);for(const g of collections){const o=document.createElement('option');o.value=g.id;o.textContent=g.name;editing.appendChild(o);}panel.appendChild(editing);
+        const title=document.createElement('input');title.className='tv-focusable block w-full p-3 mt-2 bg-slate-900';title.placeholder='Nome do grupo';title.maxLength=80;panel.appendChild(title);
+        const filter=document.createElement('input');filter.className='tv-focusable block w-full p-3 mt-2 bg-slate-900';filter.placeholder='Buscar categoria';panel.appendChild(filter);
+        const groupList=document.createElement('div');groupList.className='max-h-64 overflow-y-auto mt-2';panel.appendChild(groupList);let chosen=new Set();
+        const redraw=()=>{groupList.replaceChildren();for(const g of groups.filter(g=>g.toLowerCase().includes(filter.value.toLowerCase())).slice(0,150)){const b=document.createElement('button');b.className='tv-focusable block w-full p-2 text-left bg-white/10 mb-1';b.textContent=(chosen.has(g)?'✓ ':'□ ')+g;b.onclick=()=>{if(chosen.has(g))chosen.delete(g);else chosen.add(g);redraw();};groupList.appendChild(b);}};
+        editing.onchange=()=>{const g=collections.find(x=>x.id===editing.value);title.value=g?.name||'';chosen=new Set(g?.groups||[]);redraw();};filter.oninput=redraw;redraw();
+        const action=(label,fn)=>{const b=document.createElement('button');b.className='tv-focusable block w-full p-3 mt-2 bg-white/10 rounded';b.textContent=label;b.onclick=fn;panel.appendChild(b);};
+        action('Salvar grupo',()=>{const n=title.value.trim();if(!n||!chosen.size||/[<>"'&]/.test(n)){showToast('Informe um nome válido e selecione categorias.','error');return;}const g={id:editing.value||Date.now().toString(36),name:n,groups:[...chosen]};update(editing.value?collections.map(x=>x.id===g.id?g:x):[...collections,g]);});
+        action('Excluir grupo',()=>{if(editing.value&&confirm('Excluir somente o grupo personalizado?'))update(collections.filter(g=>g.id!==editing.value));});
+        action('Mover grupo para cima',()=>{const i=collections.findIndex(g=>g.id===editing.value);if(i>0){const next=[...collections];[next[i-1],next[i]]=[next[i],next[i-1]];update(next);}});
+        action('Mover grupo para baixo',()=>{const i=collections.findIndex(g=>g.id===editing.value);if(i>=0&&i<collections.length-1){const next=[...collections];[next[i],next[i+1]]=[next[i+1],next[i]];update(next);}});
       }
       else if(settingsSection===13){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
       else if(settingsSection===2){for(const [code,label] of Object.entries(languageNames))option(label,'language',code);}
