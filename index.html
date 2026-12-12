@@ -636,15 +636,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       { id: 'Amazon Prime Video', label: 'Amazon Prime Video', hasArrow: true }
     ];
 
-    const EPG_DAYS = [
-      { day: '2', name: 'Qua' },
-      { day: '3', name: 'Qui' },
-      { day: '4', name: 'Fri' },
-      { day: '5', name: 'Sáb' },
-      { day: '6', name: 'Dom' },
-      { day: '7', name: 'Seg' },
-      { day: '8', name: 'Ter' }
-    ];
+    const EPG_DAYS = Array.from({length:7}, (_,i) => {
+      const date = new Date(); date.setDate(date.getDate()+i);
+      return {day:String(date.getDate()),name:date.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.',''),label:date.toLocaleDateString('pt-BR')};
+    });
 
     // Classifica itens VOD usando grupo, título e caminho real do stream (Xtream Codes).
     function detectPlaylistItemType(group = '', title = '', url = '') {
@@ -1403,7 +1398,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 ${EPG_DAYS.map(d => `
                   <button
                     tabindex="0"
-                    onclick="selectedEpgDay = '${d.day}'; showToast('Guia EPG de ${d.day}/Dez exibido.', 'info'); renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                    onclick="selectedEpgDay = '${d.day}'; showToast('Guia EPG de ${d.label} exibido.', 'info'); renderLiveTvEpgScreen(document.getElementById('app-main'))"
                     class="tv-focusable w-full max-w-[50px] py-2 rounded-xl flex flex-col items-center border-2 ${
                       selectedEpgDay === d.day ? 'bg-white/15 border-white text-white' : 'border-transparent text-white/70 hover:bg-white/10'
                     }">
