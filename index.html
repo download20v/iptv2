@@ -1250,6 +1250,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if (!filtered.length) { container.innerHTML = '<div class="p-8 text-white"><p>Nenhum canal nesta categoria.</p><button class="tv-focusable p-4" onclick="navigateTo(\'catalog\',{catalogType:\'canais\'})">Ver todos os canais</button><button class="tv-focusable p-4" onclick="navigateTo(\'home\')">Voltar</button></div>'; return; }
 
       const currentChannel = filtered.find(c => c.id === activeLiveChannelId) || filtered[0];
+      const previousFocus = document.activeElement?.dataset?.liveFocus;
+      const activeIndex = filtered.indexOf(currentChannel);
+      window._liveVisibleLimit = Math.max(80,window._liveVisibleLimit||80,activeIndex+1);
       activeLiveChannelId = currentChannel.id;
 
       const epgList = currentChannel.epg || [];
@@ -1284,7 +1287,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                     <button
                       ${idx === 0 ? 'data-default-focus="true"' : ''}
                       tabindex="0"
-                      onclick="selectedCategory = '${cat.id.replace(/'/g, "\\'")}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                      data-live-focus="category-${idx}"
+                      onclick="selectedCategory = '${cat.id.replace(/'/g, "\\'")}'; window._liveVisibleLimit=80; renderLiveTvEpgScreen(document.getElementById('app-main'))"
                       class="tv-focusable w-full px-3 py-2 rounded-xl flex items-center justify-between text-left border-2 ${
                         active ? 'cat-pill-active border-white font-black' : 'bg-white/[0.04] hover:bg-white/10 border-transparent text-white/90 font-bold'
                       }">
@@ -1308,6 +1312,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                   ${filtered.slice(0, Math.max(80, window._liveVisibleLimit || 80)).map(ch => `
                     <button
                       tabindex="0"
+                      data-live-focus="channel-${filtered.indexOf(ch)}"
                       onclick="activeLiveChannelId = '${ch.id}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
                       class="tv-focusable px-3 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
                         ch.id === currentChannel.id
@@ -1413,6 +1418,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       `;
 
       window._liveQueue = filtered;
+      requestAnimationFrame(()=>{if(!container.isConnected||currentScreen!=='catalog'||catalogType!=='canais'||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;const nodes=Array.from(container.querySelectorAll('[data-live-focus]'));const target=nodes.find(el=>el.dataset.liveFocus===previousFocus)||nodes.find(el=>el.dataset.liveFocus==='channel-'+activeIndex);if(target)setFocusedElement(target);});
       if (miniHls) {
         miniHls.destroy();
         miniHls = null;
@@ -2291,6 +2297,7 @@ function renderGeneralSettings(container) {
       const overlay = document.getElementById('video-player-overlay');
       overlay.classList.remove('hidden');
       overlay.classList.add('flex');
+      setFocusedElement(overlay.querySelector('.tv-focusable'));
 
       loadFullscreenIndex(fullPlaylistIndex);
     }
@@ -2360,7 +2367,7 @@ function renderGeneralSettings(container) {
       }
       overlay.classList.add('hidden');
       overlay.classList.remove('flex');
-      if(currentScreen==='catalog' && catalogType==='canais') renderLiveTvEpgScreen(document.getElementById('app-main'));
+      if(currentScreen==='catalog' && catalogType==='canais'){activeLiveChannelId=fullPlaylistQueue[fullPlaylistIndex]?.id||activeLiveChannelId;renderLiveTvEpgScreen(document.getElementById('app-main'));}
     }
 
     function setFocusedElement(el) {
@@ -2368,11 +2375,12 @@ function renderGeneralSettings(container) {
       document.querySelectorAll('.tv-focusable.is-focused').forEach(p => p.classList.remove('is-focused'));
       el.classList.add('is-focused');
       try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
-      const scroller = el.closest('.overflow-y-auto, .overflow-auto, [data-tv-scroll]');
+      const scroller = el.closest('.overflow-y-auto, .overflow-x-auto, .overflow-auto, [data-tv-scroll]');
       if (scroller) {
         const a = el.getBoundingClientRect(), b = scroller.getBoundingClientRect();
         if (a.top < b.top + 8) scroller.scrollTop -= (b.top + 8 - a.top);
         else if (a.bottom > b.bottom - 8) scroller.scrollTop += (a.bottom - (b.bottom - 8));
+        if(a.left<b.left+8)scroller.scrollLeft-=b.left+8-a.left;else if(a.right>b.right-8)scroller.scrollLeft+=a.right-b.right+8;
       } else {
         el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       }
@@ -2391,7 +2399,7 @@ function renderGeneralSettings(container) {
       if (!focusables.length) return;
       const current = document.querySelector('.tv-focusable.is-focused') || document.activeElement;
       if (!current || !focusables.includes(current)) {
-        setFocusedElement(document.querySelector('[data-default-focus="true"]') || focusables[0]);
+        setFocusedElement(focusables.find(el=>el.dataset.defaultFocus==='true') || focusables[0]);
         return;
       }
       const c = current.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
@@ -2422,18 +2430,26 @@ function renderGeneralSettings(container) {
       if (currentScreen !== 'home') navigateTo('home');
     }
 
+    let remoteDigits='',remoteDigitTimer;
+    function remoteChannelStep(delta){const overlay=document.getElementById('video-player-overlay');if(!overlay.classList.contains('hidden')){if(fullPlaylistQueue[fullPlaylistIndex]?.type==='canais')playAdjacentChannel(delta);return;}if(currentScreen!=='catalog'||catalogType!=='canais')return;const q=window._liveQueue||[];if(!q.length)return;const i=q.findIndex(c=>c.id===activeLiveChannelId);activeLiveChannelId=q[(Math.max(0,i)+delta+q.length)%q.length].id;renderLiveTvEpgScreen(document.getElementById('app-main'));}
+    function remoteNumber(digit){remoteDigits=(remoteDigits+digit).slice(-6);clearTimeout(remoteDigitTimer);showToast('Canal '+remoteDigits,'info');remoteDigitTimer=setTimeout(()=>{const n=Number(remoteDigits);remoteDigits='';const overlay=document.getElementById('video-player-overlay');const full=!overlay.classList.contains('hidden');if(full&&fullPlaylistQueue[fullPlaylistIndex]?.type!=='canais')return;if(!full&&(currentScreen!=='catalog'||catalogType!=='canais'))return;const q=full?fullPlaylistQueue:window._liveQueue||[];const i=q.findIndex(c=>Number(c.number)===n);if(i<0){showToast('Canal não encontrado nesta categoria','info');return;}if(full){fullPlaylistIndex=i;loadFullscreenIndex(i);}else{activeLiveChannelId=q[i].id;renderLiveTvEpgScreen(document.getElementById('app-main'));}},900);}
+    try{const tv=window.tizen?.tvinputdevice;if(tv)for(const name of ['ChannelUp','ChannelDown','MediaPlayPause','MediaTrackNext','MediaTrackPrevious','0','1','2','3','4','5','6','7','8','9']){try{tv.registerKey(name);}catch(_){}}}catch(_){}
     document.addEventListener('keydown', (e) => {
-      const key = e.key;
+      const key = ({37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',13:'Enter',427:'ChannelUp',428:'ChannelDown'})[e.keyCode]||e.key;
       const active = document.activeElement;
       const isTyping = active && (['INPUT', 'TEXTAREA'].includes(active.tagName) || active.isContentEditable);
       const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+      const full=!document.getElementById('video-player-overlay').classList.contains('hidden');
+      const modal=!document.getElementById('web-portal-modal').classList.contains('hidden');
+      const live=full?fullPlaylistQueue[fullPlaylistIndex]?.type==='canais':currentScreen==='catalog'&&catalogType==='canais';
+      if(!isTyping&&!modal&&live){if(['ChannelUp','ChannelDown','PageUp','PageDown'].includes(key)||(full&&['ArrowUp','ArrowDown'].includes(key))){e.preventDefault();if(!e.repeat)remoteChannelStep(['ChannelUp','PageUp','ArrowUp'].includes(key)?1:-1);return;}const digit=/^[0-9]$/.test(key)?key:e.keyCode>=48&&e.keyCode<=57?String(e.keyCode-48):null;if(digit!==null){e.preventDefault();if(!e.repeat)remoteNumber(digit);return;}}
       if (arrows.includes(key)) {
         if (isTyping && (key === 'ArrowLeft' || key === 'ArrowRight')) return;
         e.preventDefault(); e.stopPropagation(); moveSpatialFocus(key); return;
       }
       if (key === 'Enter' || key === 'Select' || key === ' ') {
         if (isTyping && key === 'Enter' && active.tagName !== 'BUTTON') return;
-        const focused = document.querySelector('.tv-focusable.is-focused') || active;
+        const options=getVisibleFocusables();const focused=options.find(el=>el.classList.contains('is-focused')) || (options.includes(active)?active:options[0]);
         if (focused && !isTyping) { e.preventDefault(); focused.click(); }
         return;
       }
@@ -2442,8 +2458,8 @@ function renderGeneralSettings(container) {
         e.preventDefault(); handleTvBack(); return;
       }
       if (key === 'MediaPlayPause') { const v = document.getElementById('tv-video-element'); if (v) { e.preventDefault(); v.paused ? v.play().catch(()=>{}) : v.pause(); } }
-      if (key === 'MediaTrackNext') { e.preventDefault(); playAdjacentChannel(1); }
-      if (key === 'MediaTrackPrevious') { e.preventDefault(); playAdjacentChannel(-1); }
+      if (key === 'MediaTrackNext' && !modal) { e.preventDefault(); if(full)playAdjacentChannel(1);else remoteChannelStep(1); }
+      if (key === 'MediaTrackPrevious' && !modal) { e.preventDefault(); if(full)playAdjacentChannel(-1);else remoteChannelStep(-1); }
     }, true);
 
     document.addEventListener('mouseover', (e) => {
