@@ -7,8 +7,8 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js'"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js'"></script>
   <!-- QR gerado localmente no dispositivo; o token não é enviado a serviços de imagem. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- Fontes Inter & Outfit -->
@@ -1015,6 +1015,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let order = hintHls ? (nativeHls ? ['native','hls','ts'] : ['hls','native','ts']) :
         hintTs || hintFlv ? ['ts','native','hls'] : file ? ['native','hls','ts'] :
         live ? ['ts','hls','native'] : ['native','hls','ts'];
+      if (live && mode !== 'native') order = hintHls ? ['hls','native','ts'] : hintTs || hintFlv ? ['ts','hls','native'] : file ? ['native','hls','ts'] : ['ts','hls','native'];
       if (mode === 'native') order = ['native'];
       order = order.filter(x => x === 'native' || (x === 'hls' ? hls : ts));
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
