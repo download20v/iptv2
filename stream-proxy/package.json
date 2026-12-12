@@ -1,6 +1,12 @@
 {
   "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.cjs"
+  },
   "dependencies": {
-    "ipaddr.js": "2.2.0"
+    "ipaddr.js": "file:vendor/ipaddr.js-2.2.0.tgz"
   }
 }
