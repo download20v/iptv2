@@ -215,11 +215,11 @@
     .footer-identity-row { min-width:0; overflow-wrap:anywhere; }
     #footer-device-key,#footer-mac-address { font-family:monospace; user-select:text; -webkit-user-select:text; font-weight:700; overflow-wrap:anywhere; unicode-bidi:isolate; }
     #footer-device-key { display:inline-block; max-width:100%; font-size:.82em; line-height:1.25; font-weight:500; letter-spacing:0; vertical-align:baseline; overflow-wrap:anywhere; }
-    #footer-key-label { font-weight:600; }
+    #footer-key-label { font-weight:600; } .footer-identity-row:has(#footer-device-key) { display:flex; align-items:baseline; justify-content:center; gap:4px; flex-wrap:nowrap; } #footer-key-label { flex-shrink:0; }
     #footer-mac-address { font-size:1em; }
     #video-player-overlay { bottom:var(--device-footer-height,0px); }
     @media(max-width:700px){ #app-footer { flex-direction:column; align-items:stretch; padding:7px 12px calc(7px + env(safe-area-inset-bottom,0px)); font-size:11px; gap:3px; } #footer-status-line { text-align:center; } .footer-identity-row { text-align:center; } }
-    @media(max-width:700px){ #app-footer { padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px)); gap:2px; } .footer-identity { gap:1px; } #footer-device-key { display:block; font-size:clamp(8px,2.15vw,10px); font-weight:500; max-width:100%; text-align:center; } }
+    @media(max-width:700px){ #app-footer { padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px)); gap:2px; } .footer-identity { gap:1px; } #footer-device-key { display:inline-block; font-size:clamp(9px,2.6vw,11px); font-weight:600; max-width:100%; white-space:nowrap; text-align:start; } }
     @media(max-height:450px) and (orientation:landscape){ #app-footer { font-size:10px; padding-top:4px; padding-bottom:4px; gap:3px 10px; } .footer-identity { gap:1px; } }
   </style>
 </head>
@@ -302,7 +302,7 @@
   <footer id="app-footer" aria-label="Identificação do dispositivo">
     <div id="footer-status-line"><span id="footer-status-label">Status:</span> <strong id="footer-license-status">Não verificado</strong></div>
     <div class="footer-identity">
-      <div class="footer-identity-row"><span id="footer-key-label">Chave (15 finais):</span> <strong id="footer-device-key" dir="ltr">Não configurada</strong></div>
+      <div class="footer-identity-row"><span id="footer-key-label">Chave do dispositivo:</span> <strong id="footer-device-key" dir="ltr">Não configurada</strong></div>
       <div class="footer-identity-row"><span id="footer-mac-label">Endereço MAC:</span> <strong id="footer-mac-address" dir="ltr">Não configurado</strong></div>
     </div>
   </footer>
@@ -2132,7 +2132,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if(ticker) ticker.style.display = tvPrefs.sports && currentScreen==='home' ? '' : 'none';
       document.documentElement.lang=currentLocale();
       document.documentElement.dir = (currentLocale()==='ar'||tvPrefs.rtl) ? 'rtl' : 'ltr';
-      const footerLabels={ 'footer-status-label':'Status:', 'footer-key-label':'Chave (15 finais):', 'footer-mac-label':'Endereço MAC:' };for(const [id,label] of Object.entries(footerLabels)){const el=document.getElementById(id);if(el)el.textContent=tr(label);}updateDeviceFooterHeight();
+      const footerLabels={ 'footer-status-label':'Status:', 'footer-key-label':'Chave do dispositivo:', 'footer-mac-label':'Endereço MAC:' };for(const [id,label] of Object.entries(footerLabels)){const el=document.getElementById(id);if(el)el.textContent=tr(label);}updateDeviceFooterHeight();
     }
     function setTvPref(key,value) {
       tvPrefs[key]=value;
