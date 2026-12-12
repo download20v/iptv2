@@ -1161,53 +1161,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             </div>
           </div>
 
-          <!-- Carrossel Inferior: Próximos Jogos -->
-          ${appState.showMatches ? `
-            <section class="matches-strip w-full px-5 md:px-12 py-3">
-              <div class="flex items-center justify-between mb-2">
-                <h2 class="text-base md:text-lg font-black text-white tracking-tight">Próximos jogos</h2>
-                <button
-                  tabindex="0"tabindex="0"
-                  onclick="navigateTo('settings')"
-                  class="tv-focusable text-[11px] md:text-xs font-semibold text-white/85 hover:text-white px-2.5 py-1 rounded-lg border border-transparent">
-                  Personalizar destaques da página inicial a partir das configurações
-                </button>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 overflow-x-auto no-scrollbar pb-0.5">
-                ${UPCOMING_MATCHES.map(m => `
-                  <button
-                    tabindex="0"
-                    onclick="openFullscreenPlayer([{ name: '${m.home} x ${m.away}', category: '${m.league}', url: '${m.streamUrl}' }], 0)"
-                    class="tv-focusable match-card rounded-2xl p-3 flex flex-col justify-between text-left">
-                    <div class="flex items-start justify-between gap-2 pt-0.5">
-                      <div class="flex flex-col items-center text-center w-1/2">
-                        <div class="w-9 h-9 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 border-white/80 shadow" style="background:${m.homeColor}">
-                          ${m.homeShort}
-                        </div>
-                        <span class="text-[11px] font-extrabold text-white leading-tight mt-1.5 line-clamp-2">${m.home}</span>
-                      </div>
-
-                      <div class="flex flex-col items-center text-center w-1/2">
-                        <div class="w-9 h-9 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 border-white/80 shadow" style="background:${m.awayColor}">
-                          ${m.awayShort}
-                        </div>
-                        <span class="text-[11px] font-extrabold text-white leading-tight mt-1.5 line-clamp-2">${m.away}</span>
-                      </div>
-                    </div>
-
-                    <div class="mt-2.5 pt-2 border-t border-white/10">
-                      <div class="text-[10px] font-bold text-purple-200 truncate">🏆 ${m.league}</div>
-                      <div class="flex items-center justify-between text-[10px] text-white/75 mt-0.5 font-semibold">
-                        <span>📅 ${m.date}</span>
-                        <span>🕒 ${m.time}</span>
-                      </div>
-                    </div>
-                  </button>
-                `).join('')}
-              </div>
-            </section>
-          ` : ''}
+          
         </div>
       `;
     }
