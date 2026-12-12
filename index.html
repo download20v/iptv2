@@ -1030,7 +1030,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         live ? ['ts','hls','native'] : ['native','hls','ts'];
       if (live && mode !== 'native') order = hintHls ? ['hls','native','ts'] : hintTs || hintFlv ? ['ts','hls','native'] : file ? ['native','hls','ts'] : ['ts','hls','native'];
       if (mode === 'native') order = ['native'];
-      if (mode !== 'native' && /\.mpd(?:$|[?#])|[?&]format=mpd(?:&|$)/i.test(url) && typeof dashjs !== 'undefined') order = ['dash'];
+      if (mode !== 'native' && /(?:\.mpd(?:$|[?#])|[?&]format=mpd(?:&|$))/i.test(url) && typeof dashjs !== 'undefined') order = ['dash'];
+      if(live&&mode!=='native'&&order.includes(tvPrefs.streamFormat)&&!file&&!hintFlv&&!order.includes('dash'))order=[tvPrefs.streamFormat,...order.filter(x=>x!==tvPrefs.streamFormat)];
       order = order.filter(x => x === 'native' || x === 'dash' || (x === 'hls' ? hls : ts));
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
       let reason='Sem resposta da transmissão';
@@ -2138,11 +2139,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       else if(settingsSection===2){for(const [code,label] of Object.entries(languageNames))option(label,'language',code);}
       else if(settingsSection===9){note('Horário: '+formatAppClock(new Date()));option('Formato de 24 horas','hourFormat','24');option('Formato de 12 horas','hourFormat','12');option('Fuso do dispositivo','timeZone','local');option('Brasília','timeZone','America/Sao_Paulo');option('UTC','timeZone','UTC');}
       else if(settingsSection===8){
+        const clearHistory=document.createElement('button');clearHistory.className='tv-focusable block w-full p-3 mb-3 rounded bg-white/10';clearHistory.textContent='Apagar histórico de reprodução';clearHistory.onclick=()=>{if(!confirm('Apagar todo o histórico de reprodução deste dispositivo?'))return;try{localStorage.removeItem('galax_history');Object.keys(playbackHistory).forEach(k=>delete playbackHistory[k]);showToast('Histórico apagado.');}catch(e){showToast('Não foi possível apagar o histórico.','error');}};panel.appendChild(clearHistory);
         note('Limpa somente o cache HTTP gerenciado pelo aplicativo, quando disponível. Não apaga listas, identificação ou licenças.');
         const b=document.createElement('button');b.className='tv-focusable p-3 rounded bg-white/10';b.textContent='Limpar cache do aplicativo';
         b.onclick=async()=>{try{if(!('caches' in window)){showToast('Cache gerenciado indisponível neste navegador.','info');return;}const keys=(await caches.keys()).filter(k=>/^galaxstream[-_]/i.test(k));await Promise.all(keys.map(k=>caches.delete(k)));showToast(keys.length?'Cache limpo.':'Nenhum cache gerenciado encontrado.','info');}catch(e){showToast('Não foi possível limpar o cache.','error');}};panel.appendChild(b);
       }
-      else if(settingsSection===3){note('O formato original da URL é preservado. Para escolher o mecanismo de reprodução, acesse Ajuste do player.');}
+      else if(settingsSection===3){note('Preferência de mecanismo para canais ao vivo. Não converte o formato fornecido pelo servidor.');option('Automático','streamFormat','auto');option('Priorizar HLS','streamFormat','hls');option('Priorizar MPEG-TS','streamFormat','ts');}
       else if(settingsSection===11){option('Mostrar guia do canal','showFocusedEpg',true);option('Ocultar guia do canal','showFocusedEpg',false);}
       else if(settingsSection===15){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
