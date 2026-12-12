@@ -193,13 +193,7 @@
       #app-main { min-height: 0; }
     }
     @media (max-width: 700px) {
-      .live-layout { display:flex; flex-direction:column; overflow-y:auto; }
-      .live-layout > aside:first-of-type { height:auto; min-height:110px; max-height:180px; flex-shrink:0; }
-      .live-layout > section { height:auto; min-height:360px; flex-shrink:0; }
-      .live-layout > section > div:first-child { flex-wrap:wrap; }
-      .live-layout > section > div:first-child > div:first-child { flex-basis:100%; min-width:0; }
-      .live-layout > aside:last-of-type { height:auto; flex-shrink:0; }
-      .live-layout > aside:last-of-type > div:last-child { flex-direction:row; }
+
 
       #app-header { flex-wrap: wrap; gap: 8px; }
       #app-header > div { min-width: 0; }
@@ -221,6 +215,40 @@
     @media(max-width:700px){ #app-footer { flex-direction:column; align-items:stretch; padding:7px 12px calc(7px + env(safe-area-inset-bottom,0px)); font-size:11px; gap:3px; } #footer-status-line { text-align:center; } .footer-identity-row { text-align:center; } }
     @media(max-width:700px){ #app-footer { padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px)); gap:2px; } .footer-identity { gap:1px; } #footer-device-key { display:inline-block; font-size:clamp(9px,2.6vw,11px); font-weight:600; max-width:100%; white-space:nowrap; text-align:start; } }
     @media(max-height:450px) and (orientation:landscape){ #app-footer { font-size:10px; padding-top:4px; padding-bottom:4px; gap:3px 10px; } .footer-identity { gap:1px; } }
+    .live-layout { display:grid; grid-template-columns:minmax(140px,21%) minmax(155px,24%) minmax(0,1fr) 52px; grid-template-rows:minmax(0,1fr); grid-template-areas:"categories channels player days"; min-height:0; gap:0; overflow:hidden; }
+    .live-categories { grid-area:categories; }
+    .live-channels { grid-area:channels; }
+    .live-player-panel { grid-area:player; }
+    .live-days { grid-area:days; }
+    .live-categories,.live-channels,.live-player-panel,.live-days { min-width:0; min-height:0; }
+    .live-channel-row { min-height:38px; width:100%; display:flex; align-items:center; gap:8px; text-align:start; }
+    .live-channel-number { flex-shrink:0; min-width:27px; font-variant-numeric:tabular-nums; }
+    .live-channel-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .live-preview { flex:0 0 auto; width:100%; aspect-ratio:16/9; max-height:58%; min-height:0; }
+    .live-preview video { object-fit:contain; }
+    .live-channel-scroll,.live-category-scroll { min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; }
+    .live-channel-scroll .tv-focusable:focus,.live-channel-scroll .tv-focusable.is-focused,.live-category-scroll .tv-focusable:focus,.live-category-scroll .tv-focusable.is-focused { transform:none; outline-offset:-2px; }
+    @media (max-width:900px) and (min-width:701px) { .live-layout { grid-template-columns:minmax(110px,22%) minmax(120px,24%) minmax(0,1fr) 42px; } .live-categories,.live-channels,.live-player-panel { padding:7px; } }
+    @media(max-width:700px) {
+      .live-layout { grid-template-columns:minmax(105px,38%) minmax(0,1fr); grid-template-rows:minmax(0,42fr) minmax(0,58fr) auto; grid-template-areas:"categories player" "channels player" "days days"; }
+      .live-categories,.live-channels,.live-player-panel { padding:6px; }
+      .live-categories { border-bottom:1px solid rgba(255,255,255,.15); }
+      .live-channel-row { min-height:38px; padding:6px; gap:4px; font-size:10px; }
+      .live-channel-number { min-width:21px; }
+      .live-channel-logo { display:none; }
+      .live-categories button { padding:6px 5px; }
+      .live-categories button .text-xs { font-size:10px; }
+      .live-preview { max-height:none; }
+      .live-player-panel { overflow-y:auto; }
+      .live-player-panel .live-controls { flex-wrap:wrap; justify-content:flex-start; gap:4px; }
+      .live-player-panel .live-controls button { font-size:10px; padding:6px; }
+      .live-current-info { padding:6px; flex-wrap:wrap; gap:5px; }
+      .live-current-info img { width:24px; height:24px; }
+      .live-days { flex-direction:row; align-items:center; padding:2px 5px; border-top:1px solid rgba(255,255,255,.15); }
+      .live-days > div:last-child { flex-direction:row; justify-content:space-around; overflow-x:auto; min-width:0; }
+      .live-days button { padding:3px 4px; min-width:26px; }
+      .live-days button span { font-size:10px; }
+    }
   </style>
 </head>
 <body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
@@ -1264,6 +1292,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
       const currentChannel = filtered.find(c => c.id === activeLiveChannelId) || filtered[0];
       const previousFocus = document.activeElement?.dataset?.liveFocus;
+      const previousCategory=container.querySelector('.live-channel-scroll')?.dataset.category;
+      const categoryScroll=container.querySelector('.live-category-scroll')?.scrollTop||0;
+      const channelScroll=previousCategory===selectedCategory?(container.querySelector('.live-channel-scroll')?.scrollTop||0):0;
       const activeIndex = filtered.indexOf(currentChannel);
       window._liveVisibleLimit = Math.max(80,window._liveVisibleLimit||80,activeIndex+1);
       activeLiveChannelId = currentChannel.id;
@@ -1282,9 +1313,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           <div class="festive-snow absolute inset-0 z-0"></div>
           <div class="festive-lights w-full absolute top-0 left-0 z-10"></div>
 
-          <div class="live-layout relative z-10 flex-1 grid grid-cols-12 h-full overflow-hidden">
+          <div class="live-layout relative z-10 flex-1 h-full">
             <!-- COLUNA 1: CATEGORIAS -->
-            <aside class="col-span-4 lg:col-span-3 h-full bg-black/55 border-r border-white/10 flex flex-col p-3 md:p-4 overflow-hidden backdrop-blur-md">
+            <aside class="live-categories bg-black/55 border-r border-white/10 flex flex-col p-3 overflow-hidden backdrop-blur-md">
               <div class="flex items-center justify-between px-1.5 pb-2.5 mb-2 border-b border-white/10">
                 <div class="flex items-center gap-2 min-w-0">
                   <button
@@ -1298,7 +1329,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 <span class="text-xs font-extrabold text-white/85">${channels.length}</span>
               </div>
 
-              <div class="flex-1 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+              <div class="live-category-scroll flex-1 space-y-1.5 pr-0.5" data-tv-scroll>
                 ${categoriesList.map((cat, idx) => {
                   const active = selectedCategory.toUpperCase() === cat.id.toUpperCase();
                   return `
@@ -1322,28 +1353,27 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               </div>
             </aside>
 
-            <!-- COLUNA 2: PLAYER INTEGRADO + SELETOR DE CANAIS + EPG -->
-            <section class="col-span-7 lg:col-span-8 h-full flex flex-col justify-between p-3 md:p-4 overflow-hidden">
-              <!-- Barra Superior: Canais da Categoria + Controles Rápidos -->
-              <div class="flex items-center justify-between gap-2 mb-2">
-                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1">
-                  ${filtered.slice(0, Math.max(80, window._liveVisibleLimit || 80)).map(ch => `
-                    <button
-                      tabindex="0"
-                      data-live-focus="channel-${filtered.indexOf(ch)}"
-                      onclick="activeLiveChannelId = window._liveQueue[${filtered.indexOf(ch)}].id; renderLiveTvEpgScreen(document.getElementById('app-main'))"
-                      class="tv-focusable px-3 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
-                        ch.id === currentChannel.id
-                          ? 'bg-white text-slate-950 border-white'
-                          : 'bg-white/10 text-white/85 border-white/15 hover:bg-white/20'
-                      }">
-                      ${sportsEscape(ch.number)} • ${sportsEscape(ch.name)}
-                    </button>
-                  `).join('')}
-                  ${filtered.length > Math.max(80, window._liveVisibleLimit || 80) ? `<button tabindex="0" onclick="window._liveVisibleLimit = (window._liveVisibleLimit || 80) + 80; renderLiveTvEpgScreen(document.getElementById('app-main'))" class="tv-focusable px-3 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap bg-purple-600 text-white">+ ${filtered.length - Math.max(80, window._liveVisibleLimit || 80)} canais</button>` : ''}
-                </div>
+            <!-- COLUNA 2: CANAIS DA CATEGORIA, AO LADO DO PLAYER -->
+            <aside class="live-channels bg-slate-950/65 border-r border-white/10 flex flex-col p-3 overflow-hidden">
+              <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-white/10">
+                <h2 class="text-xs md:text-sm font-black truncate">${tr('Canais')}</h2>
+                <span class="text-xs text-white/70 font-bold">${filtered.length}</span>
+              </div>
+              <div class="live-channel-scroll flex-1 space-y-1 p-0.5" data-tv-scroll data-category="${sportsEscape(selectedCategory)}">
+                ${filtered.slice(0,Math.max(80,window._liveVisibleLimit||80)).map((ch,idx)=>`
+                  <button tabindex="0" data-live-focus="channel-${idx}" onclick="activeLiveChannelId=window._liveQueue[${idx}].id;renderLiveTvEpgScreen(document.getElementById('app-main'))" aria-current="${ch.id===currentChannel.id?'true':'false'}" class="live-channel-row tv-focusable px-2 py-2 rounded-lg border text-xs font-bold ${ch.id===currentChannel.id?'bg-white text-slate-950 border-white':'bg-white/5 text-white border-transparent hover:bg-white/15'}">
+                    <span class="live-channel-number opacity-75">${sportsEscape(ch.number)}</span>
+                    <img class="live-channel-logo w-7 h-7 object-contain shrink-0 rounded bg-slate-900/25" src="${safeArtwork(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none'"/>
+                    <span class="live-channel-name" title="${sportsEscape(ch.name)}">${sportsEscape(ch.name)}</span>
+                  </button>`).join('')}
+                ${filtered.length>Math.max(80,window._liveVisibleLimit||80)?`<button tabindex="0" data-live-focus="more-channels" onclick="window._liveVisibleLimit=(window._liveVisibleLimit||80)+80;renderLiveTvEpgScreen(document.getElementById('app-main'))" class="tv-focusable block w-full py-3 px-2 rounded-lg text-xs font-bold bg-purple-600">+ ${filtered.length-Math.max(80,window._liveVisibleLimit||80)} ${tr('Canais')}</button>`:''}
+              </div>
+            </aside>
 
-                <div class="flex items-center gap-1.5 shrink-0">
+            <!-- COLUNA 3: PLAYER E GUIA -->
+            <section class="live-player-panel flex flex-col p-3 overflow-hidden">
+              <div class="live-controls flex items-center justify-end gap-2 mb-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     tabindex="0"
                     onclick="toggleMiniMute()"
@@ -1363,7 +1393,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               <div
                 tabindex="0"
                 onclick="openFullscreenPlayer(window._liveQueue, ${activeIndex})"
-                class="tv-focusable relative w-full h-[46%] min-h-[180px] rounded-2xl overflow-hidden bg-slate-950 border-2 border-white/25 shadow-2xl">
+                class="live-preview tv-focusable relative rounded-xl overflow-hidden bg-slate-950 border-2 border-white/25 shadow-2xl">
                 <video id="epg-mini-player" class="w-full h-full object-cover" ${isMiniMuted ? 'muted' : ''} playsinline autoplay></video>
 
                 <!-- Status de Carregamento do Mini-Player -->
@@ -1372,7 +1402,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                   <span id="mini-status-label">Conectando transmissão...</span>
                 </div>
 
-                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3.5 flex items-end justify-between">
+                <div class="live-current-info absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3 flex items-end justify-between">
                   <div class="flex items-center gap-3 min-w-0">
                     <span class="text-lg md:text-2xl font-black text-white">${sportsEscape(currentChannel.number)}</span>
                     <img
@@ -1415,7 +1445,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             </section>
 
             <!-- COLUNA 3: RELÓGIO DIGITAL E SELETOR VERTICAL DE DIAS -->
-            <aside class="col-span-1 h-full bg-black/55 border-l border-white/10 flex flex-col items-center py-3 px-1 justify-between backdrop-blur-md">
+            <aside class="live-days bg-black/55 border-l border-white/10 flex flex-col items-center py-3 px-1 justify-between backdrop-blur-md">
               <div id="epg-digital-clock" class="text-xs font-black text-white py-1">${nowTime}</div>
               <div class="flex-1 w-full flex flex-col items-center justify-center gap-1.5 overflow-y-auto no-scrollbar">
                 ${days.map(d => `
@@ -1435,6 +1465,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         </div>
       `;
 
+      const catsScroller=container.querySelector('.live-category-scroll'),channelsScroller=container.querySelector('.live-channel-scroll');
+      if(catsScroller)catsScroller.scrollTop=categoryScroll;if(channelsScroller)channelsScroller.scrollTop=channelScroll;
       window._liveQueue = filtered;
       window._liveCategories=categoriesList.map(cat=>cat.id);
       requestAnimationFrame(()=>{if(!container.isConnected||currentScreen!=='catalog'||catalogType!=='canais'||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;const nodes=Array.from(container.querySelectorAll('[data-live-focus]'));const target=nodes.find(el=>el.dataset.liveFocus===previousFocus)||nodes.find(el=>el.dataset.liveFocus==='channel-'+activeIndex);if(target)setFocusedElement(target);});
