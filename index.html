@@ -286,7 +286,7 @@
   <footer id="app-footer" class="relative z-20 w-full px-5 md:px-12 py-2.5 flex flex-col sm:flex-row items-center justify-between text-[11px] sm:text-xs font-semibold text-white/90 gap-1">
     <div class="flex items-center gap-2">
       <span>Status:</span>
-      <span id="footer-license-status" class="text-emerald-300 font-extrabold tracking-wide">Ativado</span>
+      <span id="footer-license-status" class="text-white font-extrabold tracking-wide">Não verificado</span>
     </div>
 
 
@@ -645,11 +645,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       { id: 'Amazon Prime Video', label: 'Amazon Prime Video', hasArrow: true }
     ];
 
-    const EPG_DAYS = Array.from({length:7}, (_,i) => {
-      const date = new Date(); date.setDate(date.getDate()+i);
-      return {day:String(date.getDate()),name:date.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.',''),label:date.toLocaleDateString('pt-BR')};
-    });
-
     // Classifica itens VOD usando grupo, título e caminho real do stream (Xtream Codes).
     function detectPlaylistItemType(group = '', title = '', url = '') {
       const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -834,7 +829,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       deviceKey: localStorage.getItem('galax_device_key') || '',
       macAddress: localStorage.getItem('galax_mac_address') || '',
       webPortal: 'Portal GALAXSTREAM PRO',
-      licenseStatus: 'Ativado',
+      licenseStatus: 'Não verificado',
       activePlaylistId: 'pl-demo-m3u',
       playlists: [
         {
@@ -865,7 +860,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     let currentScreen = 'home';
     let catalogType = 'canais';
     let selectedCategory = 'TODOS';
-    let selectedEpgDay = String(new Date().getDate());
+    let selectedEpgDay = '';
     let activeLiveChannelId = null;
     let isMiniMuted = true;
     let vodSearchQuery = '';
@@ -1258,9 +1253,14 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       window._liveVisibleLimit = Math.max(80,window._liveVisibleLimit||80,activeIndex+1);
       activeLiveChannelId = currentChannel.id;
 
-      const epgList = currentChannel.epg || [];
-      const currentShow = epgList.find(p => p.live) || epgList[0] || {start:'—',end:'—',title:'Programação não fornecida'};
-      const nowTime = formatAppClock(new Date());
+      const allEpg=(currentChannel.epg||[]).filter(p=>Number.isFinite(p.startMs)&&Number.isFinite(p.endMs));
+      const offset=allEpg[0]?.offset,days=epgDays(offset);
+      if(!days.some(d=>d.key===selectedEpgDay))selectedEpgDay=days[0].key;
+      const now=Date.now(),formatProgram=p=>({...p,start:epgClock(p.startMs,p.offset),end:epgClock(p.endMs,p.endOffset),live:p.startMs<=now&&p.endMs>now});
+      const epgList=allEpg.filter(p=>epgDateKey(p.startMs,p.offset)<=selectedEpgDay&&epgDateKey(p.endMs-1,p.endOffset)>=selectedEpgDay).map(formatProgram);
+      const liveProgram=allEpg.find(p=>p.startMs<=now&&p.endMs>now);
+      const currentShow=liveProgram?formatProgram(liveProgram):{start:'—',end:'—',title:'Programação não fornecida'};
+      const nowTime = epgClock(now,offset);
 
       container.innerHTML = `
         <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
@@ -1367,7 +1367,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                     />
                     <div class="min-w-0">
                       <h2 class="text-sm md:text-lg font-black text-white uppercase truncate">${currentChannel.name}</h2>
-                      <p class="text-xs text-white/85 font-semibold truncate">${currentShow.start} - ${currentShow.end} ${currentShow.title}</p>
+                      <p class="text-xs text-white/85 font-semibold truncate">${currentShow.start} - ${currentShow.end} ${sportsEscape(currentShow.title)}</p>
                     </div>
                   </div>
 
@@ -1391,7 +1391,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                     }">
                     <div class="flex items-center gap-3 min-w-0 pr-3">
                       <span class="w-3 h-3 rounded-full shrink-0 ${prog.live ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-slate-400/50'}"></span>
-                      <span class="text-xs md:text-sm font-extrabold truncate">${prog.title}</span>
+                      <span class="text-xs md:text-sm font-extrabold truncate">${sportsEscape(prog.title)}</span>
                     </div>
                     <span class="text-xs font-bold font-mono text-white/90 shrink-0">${prog.start} : ${prog.end}</span>
                   </button>
@@ -1403,12 +1403,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             <aside class="col-span-1 h-full bg-black/55 border-l border-white/10 flex flex-col items-center py-3 px-1 justify-between backdrop-blur-md">
               <div id="epg-digital-clock" class="text-xs font-black text-white py-1">${nowTime}</div>
               <div class="flex-1 w-full flex flex-col items-center justify-center gap-1.5 overflow-y-auto no-scrollbar">
-                ${EPG_DAYS.map(d => `
+                ${days.map(d => `
                   <button
                     tabindex="0"
-                    onclick="selectedEpgDay = '${d.day}'; showToast('Guia EPG de ${d.label} exibido.', 'info'); renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                    onclick="selectedEpgDay = '${d.key}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
                     class="tv-focusable w-full max-w-[50px] py-2 rounded-xl flex flex-col items-center border-2 ${
-                      selectedEpgDay === d.day ? 'bg-white/15 border-white text-white' : 'border-transparent text-white/70 hover:bg-white/10'
+                      selectedEpgDay === d.key ? 'bg-white/15 border-white text-white' : 'border-transparent text-white/70 hover:bg-white/10'
                     }">
                     <span class="text-xs md:text-sm font-black leading-none">${d.day}</span>
                     <span class="text-[10px] font-bold mt-1">${d.name}</span>
@@ -1987,6 +1987,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         if(temporarySource)temporaryPlaylistSources.set(newPl.id,temporarySource);
         appState.activePlaylistId = newPl.id;
         await persistImportedLists();
+        const epgSource=document.getElementById('new-pl-epg')?.value.trim();
+        if(epgSource)importXmltv(newPl,epgSource).then(n=>showToast(n+' programas importados.')).catch(e=>showToast('EPG: '+e.message,'error'));
         selectedCategory = 'TODOS';
         activeLiveChannelId = null;
         showToast(`"${name}" carregada com ${finalItems.length} itens${parsedItems.length>finalItems.length?' (limite atingido)':''}!`);
@@ -2055,6 +2057,13 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     const languageLabels={"pt-PT":["Informação geral","Alterar imagem de fundo","Alterar idioma","Alterar formato de transmissão","Gerir categorias","Categorias rápidas","Categorias personalizadas","Alterar PIN","Limpar armazenamento","Definições de hora","Destaques da página inicial","EPG do canal selecionado","EPG na hora do servidor","Próximo episódio automático","Modo RTL","Cancelar subscrição","Definições do leitor"],"en":["General information","Change background","Change language","Stream format","Manage categories","Quick categories","Custom categories","Change PIN","Clear storage","Time settings","Home highlights","Focused channel EPG","Server time EPG","Auto next episode","RTL mode","Cancel subscription","Player settings"],"es":["Información general","Cambiar fondo","Cambiar idioma","Formato de transmisión","Gestionar categorías","Categorías rápidas","Categorías personalizadas","Cambiar PIN","Borrar almacenamiento","Ajustes de hora","Destacados de inicio","EPG del canal seleccionado","EPG en hora del servidor","Siguiente episodio automático","Modo RTL","Cancelar suscripción","Ajustes del reproductor"],"fr":["Informations générales","Changer le fond","Changer la langue","Format du flux","Gérer les catégories","Catégories rapides","Catégories personnalisées","Modifier le PIN","Vider le stockage","Réglages horaires","Accueil à la une","EPG de la chaîne sélectionnée","EPG à l’heure du serveur","Épisode suivant automatique","Mode RTL","Annuler abonnement","Réglages du lecteur"],"it":["Informazioni generali","Cambia sfondo","Cambia lingua","Formato flusso","Gestisci categorie","Categorie rapide","Categorie personalizzate","Cambia PIN","Cancella memoria","Impostazioni orario","In evidenza","EPG canale selezionato","EPG ora server","Prossimo episodio automatico","Modalità RTL","Annulla abbonamento","Impostazioni lettore"],"de":["Allgemeine Informationen","Hintergrund ändern","Sprache ändern","Streamformat","Kategorien verwalten","Schnellkategorien","Eigene Kategorien","PIN ändern","Speicher leeren","Zeiteinstellungen","Startseiten-Highlights","EPG des gewählten Senders","EPG in Serverzeit","Nächste Folge automatisch","RTL-Modus","Abo kündigen","Player-Einstellungen"],"ar":["معلومات عامة","تغيير الخلفية","تغيير اللغة","صيغة البث","إدارة الفئات","فئات سريعة","فئات مخصصة","تغيير الرمز","مسح التخزين","إعدادات الوقت","أبرز محتويات الرئيسية","دليل القناة المحددة","دليل بتوقيت الخادم","الحلقة التالية تلقائياً","وضع RTL","إلغاء الاشتراك","إعدادات المشغل"]};
     function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
     function formatAppClock(date){const opts={hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12'};if(['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone))opts.timeZone=tvPrefs.timeZone;return date.toLocaleTimeString(currentLocale(),opts);}
+    function xmltvTime(value){const m=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-])(\d{2})(\d{2})$/.exec(String(value||'').trim());if(!m)return null;const offset=(Number(m[8])*60+Number(m[9]))*(m[7]==='-'?-1:1);if(Math.abs(offset)>840||Number(m[9])>59)return null;const stamp=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))-offset*60000;return Number.isFinite(stamp)?{stamp,offset}:null;}
+    function epgOptions(offset){return tvPrefs.serverTimeEpg&&Number.isFinite(offset)?{timeZone:'UTC'}:['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone)?{timeZone:tvPrefs.timeZone}:{};}
+    function epgDate(stamp,offset){return new Date(stamp+(tvPrefs.serverTimeEpg&&Number.isFinite(offset)?offset*60000:0));}
+    function epgDateKey(stamp,offset){const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',...epgOptions(offset)}).formatToParts(epgDate(stamp,offset));return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');}
+    function epgClock(stamp,offset){return epgDate(stamp,offset).toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12',...epgOptions(offset)});}
+    function epgDays(offset){const today=epgDateKey(Date.now(),offset);const start=Date.parse(today+'T12:00:00Z');return Array.from({length:7},(_,i)=>{const d=new Date(start+i*86400000);return {key:d.toISOString().slice(0,10),day:String(d.getUTCDate()),name:d.toLocaleDateString(currentLocale(),{weekday:'short',timeZone:'UTC'}).replace('.','')};});}
+    async function importXmltv(pl,source){if(!pl||!source)throw Error('Informe uma fonte XMLTV');const response=await fetch('https://galaxstream-xc-proxy.onrender.com/epg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(typeof source==='string'?{url:source}:source)});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Guia indisponível');}const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror')||xml.documentElement.localName!=='tv')throw Error('Guia XMLTV inválido');const channels=new Map();for(const item of pl.items||[]){if(item.type==='canais'&&item.tvgId){const key=item.tvgId.trim().toLowerCase();if(!channels.has(key))channels.set(key,[]);channels.get(key).push(item);}}const programs=new Map();let count=0;const now=Date.now();for(const p of xml.getElementsByTagName('programme')){const key=(p.getAttribute('channel')||'').trim().toLowerCase();if(!channels.has(key))continue;const start=xmltvTime(p.getAttribute('start')),end=xmltvTime(p.getAttribute('stop'));if(!start||!end||end.stamp<=start.stamp||end.stamp<now-86400000||start.stamp>now+8*86400000)continue;const title=(p.getElementsByTagName('title')[0]?.textContent||'').trim().slice(0,300);if(!title)continue;if(!programs.has(key))programs.set(key,[]);const group=programs.get(key);if(group.length>=400||count>=50000)continue;group.push({title,startMs:start.stamp,endMs:end.stamp,offset:start.offset,endOffset:end.offset});count++;}if(!count)throw Error('Nenhum programa com identificador e horário compatíveis encontrado');for(const [key,items] of channels){const group=(programs.get(key)||[]).sort((a,b)=>a.startMs-b.startMs);for(const item of items)item.epg=group;}await persistImportedLists();return count;}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryLabel(group){const pl=getActivePlaylist();return (tvPrefs.categoryAliases||{})[pl?.id]?.[group]||group;}
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
@@ -2160,7 +2169,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         b.onclick=async()=>{try{if(!('caches' in window)){showToast('Cache gerenciado indisponível neste navegador.','info');return;}const keys=(await caches.keys()).filter(k=>/^galaxstream[-_]/i.test(k));await Promise.all(keys.map(k=>caches.delete(k)));showToast(keys.length?'Cache limpo.':'Nenhum cache gerenciado encontrado.','info');}catch(e){showToast('Não foi possível limpar o cache.','error');}};panel.appendChild(b);
       }
       else if(settingsSection===3){note('Preferência de mecanismo para canais ao vivo. Não converte o formato fornecido pelo servidor.');option('Automático','streamFormat','auto');option('Priorizar HLS','streamFormat','hls');option('Priorizar MPEG-TS','streamFormat','ts');}
-      else if(settingsSection===11){option('Mostrar guia do canal','showFocusedEpg',true);option('Ocultar guia do canal','showFocusedEpg',false);}
+      else if(settingsSection===11){option('Mostrar guia do canal','showFocusedEpg',true);option('Ocultar guia do canal','showFocusedEpg',false);const pl=getActivePlaylist();note('Importe um guia XMLTV do fornecedor. Os canais precisam de tvg-id correspondente.');const field=document.createElement('input');field.type='url';field.placeholder='URL XMLTV';field.className='tv-focusable block w-full p-3 mb-2 bg-slate-900';panel.appendChild(field);const b=document.createElement('button');b.className='tv-focusable p-3 rounded bg-white/10';b.textContent='Atualizar programação';b.onclick=async()=>{const source=field.value.trim()||temporaryPlaylistSources.get(pl?.id);if(!source||(!field.value.trim()&&typeof source!=='object')){showToast('Informe o endereço XMLTV.','error');return;}b.disabled=true;try{showToast((await importXmltv(pl,source))+' programas importados.');}catch(e){showToast(e.message,'error');}finally{b.disabled=false;}};panel.appendChild(b);}
+      else if(settingsSection===12){note('Usa o deslocamento UTC fornecido nos horários XMLTV, quando disponível.');option('Horário do dispositivo','serverTimeEpg',false);option('Horário do fornecedor','serverTimeEpg',true);}
       else if(settingsSection===15){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
     }
@@ -2288,8 +2298,8 @@ function renderGeneralSettings(container) {
               <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">${appState.licenseStatus}</span>
             </div>
             <p class="text-xs text-white/75">Dispositivo vinculado ao ID <strong class="font-mono text-white">${appState.macAddress}</strong> e chave exclusiva cadastrada no servidor.</p>
-            <button onclick="appState.licenseStatus = 'Ativado (Anual VIP)'; renderWebPortalModalContent(); showToast('Licença Anual VIP confirmada!');" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer">
-              Confirmar / Renovar Licença Anual VIP
+            <button onclick="showToast('Renovação exige confirmação do sistema de assinatura.','info');" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer">
+              Consultar renovação da licença
             </button>
           </div>
         `}
@@ -2510,7 +2520,7 @@ function renderGeneralSettings(container) {
     setInterval(() => {
       const clockEl = document.getElementById('epg-digital-clock');
       if (clockEl) {
-        clockEl.textContent = formatAppClock(new Date());
+        clockEl.textContent = epgClock(Date.now(),(getActivePlaylist()?.items?.find(i=>i.id===activeLiveChannelId)?.epg||[])[0]?.offset);
       }
     }, 15000);
 
