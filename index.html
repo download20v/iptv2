@@ -983,13 +983,23 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function attachStreamToVideo(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
+      // Xtream M3U Plus streams can use a plain HTTP origin.
+      let source;
+      try { source = new URL(url.trim()); } catch (_) { if(onError)onError('URL de transmissão inválida'); return null; }
+      const insecure = location.protocol === 'https:' && source.protocol === 'http:';
+      if(insecure){
+        // Try the same provider over TLS, never send credentials to another host.
+        source.protocol='https:';
+        if(source.port==='80')source.port='';
+      }
+      url=source.href;
       const live = videoEl.id === 'epg-mini-player' || (fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type === 'canais') || catalogType === 'canais';
       const mode = live ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
       const hls = typeof Hls !== 'undefined' && Hls.isSupported();
       const ts = typeof mpegts !== 'undefined' && mpegts.isSupported();
       const nativeHls = !!videoEl.canPlayType('application/vnd.apple.mpegurl');
       const hintHls = /\.m3u8?(?:$|[?#])|(?:format|type|output)=m3u8?/i.test(url);
-      const hintTs = /\.ts(?:$|[?#])|(?:format|output)=ts(?:&|$)/i.test(url);
+      const hintTs = /\.ts(?:$|[?#])|(?:format|output)=(?:mpegts|ts)(?:&|$)/i.test(url) || /\/live\/[^/]+\/[^/]+\/\d+(?:$|[?#])/i.test(url);
       const hintFlv = /\.flv(?:$|[?#])/i.test(url);
       const file = /\.(mp4|m4v|webm|mp3|aac|m4a|ogg|ogv|mov|mkv)(?:$|[?#])/i.test(url);
       let order = hintHls ? (nativeHls ? ['native','hls','ts'] : ['hls','native','ts']) :
@@ -1013,7 +1023,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         if(stopped)return;
         clean();
         if(!videoEl.isConnected){stopped=true;return;}
-        if(index>=order.length){if(!live || round++>=1){stopped=true;if(onError)onError(reason);return;}index=0;}
+        if(index>=order.length){if(!live || round++>=1){stopped=true;if(onError)onError(insecure?'Servidor IPTV HTTP: tentativa HTTPS falhou; é necessário um servidor de transmissão HTTPS compatível.':reason);return;}index=0;}
         const token=generation;
         timer=setTimeout(()=>{if(!stopped&&token===generation)start();},round?1200:100);
       }
