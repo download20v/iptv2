@@ -1128,6 +1128,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         miniHls = null;
       }
 
+      const wasLive=currentScreen==='catalog'&&catalogType==='canais';
       currentScreen = screen;
       vodSearchQuery = '';
       selectedVodItem = null;
@@ -1136,7 +1137,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         catalogType = opts.catalogType;
         selectedCategory = catalogType === 'canais' ? 'TODOS' : 'Todos';
       }
-      if(screen==='catalog'&&catalogType==='canais'){isMiniMuted=false;const last=lastWatchedLiveChannel();activeLiveChannelId=last?.id||null;selectedCategory=last?categoryKey(last):'TODOS';window._liveVisibleLimit=80;}
+      if(screen==='catalog'&&catalogType==='canais'&&(!wasLive||!opts.catalogType)){isMiniMuted=false;const last=lastWatchedLiveChannel();activeLiveChannelId=last?.id||null;selectedCategory=last?categoryKey(last):'TODOS';window._liveVisibleLimit=80;}
 
       const isCatalog = screen === 'catalog';
       document.getElementById('app-header').style.display = isCatalog ? 'none' : 'flex';
@@ -1163,7 +1164,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       } else if (screen === 'settings') renderSettingsScreen(main);
 
       requestAnimationFrame(() => {
-        const firstFocus = main.querySelector('[data-default-focus="true"]') || main.querySelector('.tv-focusable');
+        const firstFocus = (screen==='catalog'&&catalogType==='canais'?main.querySelector('.live-channel-row[aria-current="true"]'):null)||main.querySelector('[data-default-focus="true"]') || main.querySelector('.tv-focusable');
         if (firstFocus) setFocusedElement(firstFocus);
       });
     }
@@ -1267,7 +1268,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const dynamicGroupsMap = new Map();
       // Exibir somente grupos presentes na lista ativa.
       channels.forEach(ch => {
-        const g = (ch.category || 'ABERTOS').toUpperCase();
+        const g = categoryKey(ch);
         dynamicGroupsMap.set(g, (dynamicGroupsMap.get(g) || 0) + 1);
       });
 
@@ -2473,12 +2474,12 @@ function renderGeneralSettings(container) {
       if(video._audioBlocked)video.removeEventListener('galax-audio-blocked',video._audioBlocked);
       video.onplaying=null;const audioPrompt=document.getElementById('full-start-audio');if(audioPrompt){audioPrompt.classList.add('hidden');audioPrompt.textContent='▶ '+tr('Reproduzir com som');}
       const muteButton=document.getElementById('btn-full-mute');if(muteButton)muteButton.textContent='🔊 Áudio';
-      if(item.type==='canais'){bindLiveAudioPrompt(video,'full-start-audio',null);const readyPlaying=video.onplaying;let saved=false;video.onplaying=()=>{readyPlaying();if(!saved){saved=true;recordPlayback(item,video);}};}
+      if(item.type==='canais'){bindLiveAudioPrompt(video,'full-start-audio',null);const readyPlaying=video.onplaying;let saved=false;video.onplaying=()=>{readyPlaying();if(!saved){saved=true;recordPlayback(item,video);}};video.onvolumechange=()=>{if(muteButton)muteButton.textContent=video.muted?'🔇 Mudo':'🔊 Áudio';};}
       video.ontimeupdate=null;
       let lastSaved=0, resumed=false;
       const resume=historyEntry(item);
       video.onloadedmetadata=()=>{if(!resumed && item.type!=='canais' && resume.position>5 && Number.isFinite(video.duration) && resume.position<video.duration-5){try{video.currentTime=resume.position;}catch(_){}}resumed=true;};
-      video.ontimeupdate=()=>{if(resumed && Date.now()-lastSaved>10000){lastSaved=Date.now();recordPlayback(item,video);}};
+      video.ontimeupdate=()=>{if(item.type!=='canais'&&resumed && Date.now()-lastSaved>10000){lastSaved=Date.now();recordPlayback(item,video);}};
       video.onended=()=>{recordPlayback(item,video,true);if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
       fullHls = attachStreamToVideo(
         video,
@@ -2509,7 +2510,8 @@ function renderGeneralSettings(container) {
     function closePlayer() {
       const overlay = document.getElementById('video-player-overlay');
       const video = document.getElementById('tv-video-element');
-      if(fullPlaylistQueue[fullPlaylistIndex] && video.readyState>0 && !video.ended)recordPlayback(fullPlaylistQueue[fullPlaylistIndex],video);
+      if(fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type!=='canais' && video.readyState>0 && !video.ended)recordPlayback(fullPlaylistQueue[fullPlaylistIndex],video);
+      video.onplaying=null;video.onvolumechange=null;if(video._audioBlocked)video.removeEventListener('galax-audio-blocked',video._audioBlocked);
       video.ontimeupdate=null;
       video.onloadedmetadata=null;
       video.onended=null;
