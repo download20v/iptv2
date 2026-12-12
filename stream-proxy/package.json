@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "dependencies": {
+    "ipaddr.js": "2.2.0"
+  }
+}
