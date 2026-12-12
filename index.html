@@ -934,7 +934,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
             items = await parseM3UResponse(streamed, 100000);
           } else {
-            const raw = /^\\s*#EXTM3U/i.test(remote.payload) || /^\\s*#EXTINF:/im.test(remote.payload)
+            const raw = /^\s*#EXTM3U/i.test(remote.payload) || /^\s*#EXTINF:/im.test(remote.payload)
               ? remote.payload
               : null;
             items = raw===null ? await importPlaybackSource(remote.payload) : parseM3UText(raw).slice(0, 100000);
@@ -977,7 +977,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let stopped=false,engine=null;
       const key=pl.id+'|'+source;
       let cached=playbackImports.get(key);
-      if(!cached||Date.now()-cached.time>600000){
+      if(!cached||Date.now()-cached.time>3600000){
         const promise=importPlaybackSource(source);
         cached={time:Date.now(),promise};playbackImports.set(key,cached);
         promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
@@ -997,11 +997,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let source;
       try { source = new URL(url.trim()); } catch (_) { if(onError)onError('URL de transmissão inválida'); return null; }
       const insecure = location.protocol === 'https:' && source.protocol === 'http:';
-      if(insecure){
-        // Try the same provider over TLS, never send credentials to another host.
-        source.protocol='https:';
-        if(source.port==='80')source.port='';
-      }
+      if(insecure){if(onError)onError('Esta lista precisa ser reimportada pelo servidor HTTPS. Use a URL original ou a Conta XC.');return null;}
       url=source.href;
       const live = videoEl.id === 'epg-mini-player' || (fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type === 'canais') || catalogType === 'canais';
       const mode = live ? tvPrefs.livePlayer : tvPrefs.vodPlayer;
