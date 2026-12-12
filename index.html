@@ -698,10 +698,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             logo: logoMatch && logoMatch[1]
               ? logoMatch[1]
               : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
-            epg: EPG_BY_CHANNEL_NAME[title] || [
-              { title: `${title} — Transmissão Ao Vivo HD`, start: '18:00', end: '20:30', live: true },
-              { title: 'Programação Especial Galax TV', start: '20:30', end: '22:00', live: false }
-            ]
+            tvgId: idMatch?.[1] || '', epg: []
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
@@ -719,7 +716,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               name: `Stream M3U #${items.length + 1}`,
               logo: 'https://placehold.co/160x160/312e81/ffffff?text=LIVE',
               url: line,
-              epg: [{ title: 'Stream Ao Vivo', start: '18:00', end: '22:00', live: true }]
+              epg: []
             });
           }
         }
@@ -756,10 +753,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             year: '2026', rating: '4.8', seasons: 1, recent: items.length < 2,
             favorite: false, continueWatching: false,
             logo: logoMatch && logoMatch[1] ? logoMatch[1] : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
-            epg: EPG_BY_CHANNEL_NAME[title] || [
-              { title: `${title} — Transmissão Ao Vivo HD`, start: '18:00', end: '20:30', live: true },
-              { title: 'Programação Especial Galax TV', start: '20:30', end: '22:00', live: false }
-            ]
+            tvgId: idMatch?.[1] || '', epg: []
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
@@ -772,7 +766,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             category: 'ABERTOS', subCategories: ['Todos', 'ABERTOS'],
             name: `Stream M3U #${items.length + 1}`,
             logo: 'https://placehold.co/160x160/312e81/ffffff?text=LIVE', url: line,
-            epg: [{ title: 'Stream Ao Vivo', start: '18:00', end: '22:00', live: true }]
+            epg: []
           });
         }
       }
@@ -1258,10 +1252,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const currentChannel = filtered.find(c => c.id === activeLiveChannelId) || filtered[0];
       activeLiveChannelId = currentChannel.id;
 
-      const epgList = currentChannel.epg || [
-        { title: `${currentChannel.name} — Ao Vivo HD`, start: '18:00', end: '21:00', live: true }
-      ];
-      const currentShow = epgList.find(p => p.live) || epgList[0];
+      const epgList = currentChannel.epg || [];
+      const currentShow = epgList.find(p => p.live) || epgList[0] || {start:'—',end:'—',title:'Programação não fornecida'};
       const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
       container.innerHTML = `
@@ -2479,7 +2471,7 @@ function renderGeneralSettings(container) {
       {id:'bra.2',name:'Brasileirão Série B'}, {id:'conmebol.sudamericana',name:'Sul-Americana'}, {id:'uefa.europa',name:'Europa League'}, {id:'ita.1',name:'Serie A'}, {id:'ger.1',name:'Bundesliga'}, {id:'fra.1',name:'Ligue 1'}, {id:'por.1',name:'Liga Portugal'}, {id:'fifa.world',name:'Copa do Mundo'}
     ];
     let sportsTickerBusy = false;
-    let sportsLastMatches = [];
+    let sportsLastMatches = (()=>{try{const v=JSON.parse(localStorage.getItem('galax_sports_cache')||'null');return v&&Date.now()-v.at<21600000&&Array.isArray(v.matches)?v.matches:[];}catch(_){return [];}})();
     let sportsTickerTimer = null;
     function sportsDateKey(date) {
       return date.getFullYear() + String(date.getMonth()+1).padStart(2,'0') + String(date.getDate()).padStart(2,'0');
@@ -2509,7 +2501,8 @@ function renderGeneralSettings(container) {
           let response; try { response=await fetch('https://galaxstream-xc-proxy.onrender.com/sports?league='+encodeURIComponent(league.id)+'&dates='+dates,{cache:'no-store'}); if(!response.ok)throw Error('relay'); } catch (_) { response=await fetch(url,{cache:'no-store'}); }
           if (!response.ok) throw new Error('HTTP '+response.status);
           const data = await response.json();
-          return (data.events || []).map(event => ({event,league:league.name}));
+          if(!Array.isArray(data.events))throw Error('Resposta esportiva inválida');
+          return data.events.map(event => ({event,league:league.name}));
         }));
         const failures=results.filter(r=>r.status==='rejected').length;
         if(failures===results.length)throw Error('Calendário indisponível');
@@ -2518,7 +2511,7 @@ function renderGeneralSettings(container) {
         matches.forEach(item => unique.set(item.event.id,item));
         let sorted = [...unique.values()].sort((a,b)=>new Date(a.event.date)-new Date(b.event.date)).slice(0,30);
         if(failures && !sorted.length && sportsLastMatches.length) sorted=sportsLastMatches;
-        if(!failures || sorted.length) sportsLastMatches=sorted;
+        if(!failures || sorted.length) {sportsLastMatches=sorted;try{localStorage.setItem('galax_sports_cache',JSON.stringify({at:Date.now(),matches:sorted}));}catch(_){}}
         if (!sorted.length) {
           list.innerHTML = '<div class="sports-match text-[10px] text-white/70">Nenhuma partida encontrada para as competições consultadas nos próximos 7 dias.</div>';
           label.textContent = (failures?'Consulta parcial • ':'Calendário consultado • ')+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
