@@ -1838,8 +1838,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function renderAddPlaylistScreen(container) {
       container.innerHTML = `
-        <div class="w-full h-full flex flex-col justify-between px-5 md:px-14 pt-2 pb-2 overflow-y-auto no-scrollbar screen-animate">
-          <div class="w-full max-w-2xl mx-auto flex flex-col items-center">
+        <div class="w-full min-w-0 h-full flex flex-col justify-between px-3 sm:px-5 md:px-14 pt-2 pb-2 overflow-y-auto overflow-x-hidden no-scrollbar screen-animate" data-tv-scroll>
+          <div class="w-full min-w-0 max-w-2xl mx-auto flex flex-col items-center">
             <h1 class="text-2xl md:text-3xl font-black text-white text-center mb-3">Adicionar lista de reprodução</h1>
 
             <!-- Abas: URL M3U / M3U8 | Conta XC -->
@@ -1852,11 +1852,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               </button>
             </div>
 
-            <form onsubmit="handleAddNewPlaylistForm(event)" class="w-full space-y-2.5">
+            <form onsubmit="handleAddNewPlaylistForm(event)" class="w-full min-w-0 space-y-2.5">
               <input id="new-pl-name" data-default-focus="true" type="text" placeholder="Nome da Lista (ex: Minha Lista IPTV)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-bold text-sm border-2 border-white/20" />
 
               ${addPlaylistMode === 'm3u' ? `
-                <input id="new-pl-url" type="url" placeholder="URL M3U / M3U8 (ex: https://iptv-org.github.io/iptv/countries/br.m3u)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs md:text-sm border-2 border-white/20" />
+                <input id="new-pl-url" autocomplete="off" autocapitalize="none" spellcheck="false" type="url" placeholder="URL M3U / M3U8 (ex: https://iptv-org.github.io/iptv/countries/br.m3u)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs md:text-sm border-2 border-white/20" />
                 <input id="new-pl-epg" type="url" placeholder="URL EPG Externo (Opcional)" class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
 
                 <!-- Botão rápido de 1 clique para testar lista pública IPTV-Org Brasil -->
@@ -1882,7 +1882,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 </div>
               `}
 
-              <div id="m3u-loader-status" class="text-center text-xs font-bold text-amber-300 hidden"></div>
+              <div id="m3u-loader-status" role="status" aria-live="polite" class="text-center text-xs font-bold text-amber-300 hidden"></div>
+              <div id="playlist-import-error" role="alert" class="hidden w-full min-w-0 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3 py-3 text-sm text-rose-100 break-words"></div>
 
               <div class="flex items-center justify-center gap-4 pt-1">
                 <button type="button" onclick="refreshingPlaylistId=null; navigateTo('lists')" class="tv-focusable px-8 py-2 rounded-full bg-purple-950/80 text-white font-extrabold text-sm border-2 border-white/25">Cancelar</button>
@@ -2000,6 +2001,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       };
 
       if (submitBtn) submitBtn.disabled = true;
+      const errorEl=document.getElementById('playlist-import-error');if(errorEl){errorEl.textContent='';errorEl.classList.add('hidden');}
 
       try {
         let parsedItems = [];
@@ -2060,8 +2062,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         showToast(`"${name}" carregada com ${finalItems.length} itens${parsedItems.length>finalItems.length?' (limite atingido)':''}!`);
         navigateTo('catalog', { catalogType: firstCatalog });
       } catch (err) {
-        console.error(err);
-        showToast(addPlaylistMode==='xc'?'Conta XC: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':err.message):'Lista M3U: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível.':err.message), 'error');
+        const reason=String(err?.message||'Falha na importação');const denied=/Fornecedor retornou HTTP (401|403)/.test(reason);const limited=/HTTP 429|Limite temporário/i.test(reason);const detail=denied?'Acesso recusado pelo fornecedor (HTTP '+reason.match(/(401|403)/)[1]+'). Confira a validade da assinatura e os dados de acesso. Se estiverem corretos, peça ao fornecedor para verificar se permite acesso pelo servidor Render.':limited?'Limite temporário de solicitações. Tente novamente mais tarde.':reason==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':reason;
+        if(errorEl){errorEl.textContent=detail;errorEl.classList.remove('hidden');}showToast(denied?'Fornecedor recusou o acesso à lista.':limited?'Limite temporário de solicitações.':'Não foi possível importar a lista.', 'error');
         if (statusEl) statusEl.classList.add('hidden');
       } finally {
         if (submitBtn) submitBtn.disabled = false;
