@@ -1266,7 +1266,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
       const epgList = currentChannel.epg || [];
       const currentShow = epgList.find(p => p.live) || epgList[0] || {start:'—',end:'—',title:'Programação não fornecida'};
-      const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const nowTime = new Date().toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
 
       container.innerHTML = `
         <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
@@ -1512,8 +1512,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       });
 
       const now = new Date();
-      const dateStr = now.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
-      const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const dateStr = now.toLocaleDateString(currentLocale(), { weekday: 'short', day: '2-digit', month: 'short' });
+      const timeStr = now.toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
 
       container.innerHTML = `
         <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
@@ -2062,7 +2062,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     const languageNames={"pt-BR":"Português (Brasil)","pt-PT":"Português (Portugal)","en":"English","es":"Español","fr":"Français","it":"Italiano","de":"Deutsch","ar":"العربية"};
     const languageTitles={"pt-BR":"Configurações","pt-PT":"Definições","en":"Settings","es":"Configuración","fr":"Paramètres","it":"Impostazioni","de":"Einstellungen","ar":"الإعدادات"};
     const languageLabels={"pt-PT":["Informação geral","Alterar imagem de fundo","Alterar idioma","Alterar formato de transmissão","Gerir categorias","Categorias rápidas","Categorias personalizadas","Alterar PIN","Limpar armazenamento","Definições de hora","Destaques da página inicial","EPG do canal selecionado","EPG na hora do servidor","Usar API TMDB","Próximo episódio automático","Modo RTL","Cancelar subscrição","Definições do leitor"],"en":["General information","Change background","Change language","Stream format","Manage categories","Quick categories","Custom categories","Change PIN","Clear storage","Time settings","Home highlights","Focused channel EPG","Server time EPG","Use TMDB API","Auto next episode","RTL mode","Cancel subscription","Player settings"],"es":["Información general","Cambiar fondo","Cambiar idioma","Formato de transmisión","Gestionar categorías","Categorías rápidas","Categorías personalizadas","Cambiar PIN","Borrar almacenamiento","Ajustes de hora","Destacados de inicio","EPG del canal seleccionado","EPG en hora del servidor","Usar API TMDB","Siguiente episodio automático","Modo RTL","Cancelar suscripción","Ajustes del reproductor"],"fr":["Informations générales","Changer le fond","Changer la langue","Format du flux","Gérer les catégories","Catégories rapides","Catégories personnalisées","Modifier le PIN","Vider le stockage","Réglages horaires","Accueil à la une","EPG de la chaîne sélectionnée","EPG à l’heure du serveur","Utiliser API TMDB","Épisode suivant automatique","Mode RTL","Annuler abonnement","Réglages du lecteur"],"it":["Informazioni generali","Cambia sfondo","Cambia lingua","Formato flusso","Gestisci categorie","Categorie rapide","Categorie personalizzate","Cambia PIN","Cancella memoria","Impostazioni orario","In evidenza","EPG canale selezionato","EPG ora server","Usa API TMDB","Prossimo episodio automatico","Modalità RTL","Annulla abbonamento","Impostazioni lettore"],"de":["Allgemeine Informationen","Hintergrund ändern","Sprache ändern","Streamformat","Kategorien verwalten","Schnellkategorien","Eigene Kategorien","PIN ändern","Speicher leeren","Zeiteinstellungen","Startseiten-Highlights","EPG des gewählten Senders","EPG in Serverzeit","TMDB API verwenden","Nächste Folge automatisch","RTL-Modus","Abo kündigen","Player-Einstellungen"],"ar":["معلومات عامة","تغيير الخلفية","تغيير اللغة","صيغة البث","إدارة الفئات","فئات سريعة","فئات مخصصة","تغيير الرمز","مسح التخزين","إعدادات الوقت","أبرز محتويات الرئيسية","دليل القناة المحددة","دليل بتوقيت الخادم","استخدام TMDB","الحلقة التالية تلقائياً","وضع RTL","إلغاء الاشتراك","إعدادات المشغل"]};
-    function currentLocale(){return Object.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
+    function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
     function isVisibleCategory(item) {
@@ -2506,7 +2506,7 @@ function renderGeneralSettings(container) {
     setInterval(() => {
       const clockEl = document.getElementById('epg-digital-clock');
       if (clockEl) {
-        clockEl.textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        clockEl.textContent = new Date().toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
       }
     }, 15000);
 
@@ -2535,7 +2535,7 @@ function renderGeneralSettings(container) {
       if (status?.state === 'in') return status.shortDetail || 'AO VIVO';
       if (status?.completed) return status?.shortDetail || 'Encerrado';
       const date = new Date(event.date);
-      return Number.isNaN(date.getTime()) ? 'Horário a confirmar' : date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+      return Number.isNaN(date.getTime()) ? 'Horário a confirmar' : date.toLocaleString(currentLocale(),{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
     }
     async function refreshSportsTicker(manual = false) {
       const list = document.getElementById('sports-match-list');
@@ -2565,7 +2565,7 @@ function renderGeneralSettings(container) {
         if(!failures || sorted.length) {sportsLastMatches=sorted;try{localStorage.setItem('galax_sports_cache',JSON.stringify({at:Date.now(),matches:sorted}));}catch(_){}}
         if (!sorted.length) {
           list.innerHTML = '<div class="sports-match text-[10px] text-white/70">Nenhuma partida encontrada para as competições consultadas nos próximos 7 dias.</div>';
-          label.textContent = (failures?'Consulta parcial • ':'Calendário consultado • ')+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+          label.textContent = (failures?'Consulta parcial • ':'Calendário consultado • ')+new Date().toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit'});
         } else {
           list.innerHTML = sorted.map(({event,league}) => {
             const comp = event.competitions?.[0] || {};
@@ -2580,7 +2580,7 @@ function renderGeneralSettings(container) {
               '<div class="flex items-center justify-between gap-2 text-[10px] font-extrabold text-white"><span class="truncate flex-1">'+sportsEscape(home.team?.shortDisplayName || home.team?.displayName || 'A definir')+'</span><span class="tabular-nums text-sm">'+sportsEscape(score(home))+' × '+sportsEscape(score(away))+'</span><span class="truncate flex-1 text-right">'+sportsEscape(away.team?.shortDisplayName || away.team?.displayName || 'A definir')+'</span></div>'+
               '<div class="text-[9px] text-white/65 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';
           }).join('');
-          label.textContent = sorted.length+' partidas • '+(failures?'consulta parcial ':'atualizado ')+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+          label.textContent = sorted.length+' partidas • '+(failures?'consulta parcial ':'atualizado ')+new Date().toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit'});
         }
       } catch (error) {
         label.textContent = 'Não foi possível atualizar agora';
