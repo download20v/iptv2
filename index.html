@@ -1629,19 +1629,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const base=title.replace(pattern,'').trim().toLowerCase();
       return ((getActivePlaylist()||{}).items||[]).filter(x=>x.type==='series'&&isVisibleCategory(x)&&pattern.test(x.name)&&x.name.replace(pattern,'').trim().toLowerCase()===base).sort((a,b)=>{const x=a.name.match(pattern),y=b.name.match(pattern);return Number(x[1])-Number(y[1])||Number(x[2])-Number(y[2]);});
     }
-    async function loadTmdbDetails(button){
-      const item=selectedVodItem;if(!item)return;
-      button.disabled=true;const out=document.getElementById('tmdb-details');
-      if(!out)return;out.textContent='Consultando TMDB…';
-      try{
-        const q=new URLSearchParams({title:String(item.name||'').replace(/\bS\d+\s*E\d+\b/i,'').trim(),type:item.type==='series'?'tv':'movie'});
-        const response=await fetch('https://galaxstream-xc-proxy.onrender.com/tmdb?'+q,{signal:AbortSignal.timeout(15000)});
-        const data=await response.json();if(!response.ok)throw Error(data.error||'TMDB indisponível');
-        if(!out.isConnected)return;out.textContent='';
-        if(!data.results?.length){out.textContent='Nenhum resultado encontrado.';return;}
-        for(const v of data.results){const p=document.createElement('p');p.className='mb-3';p.textContent=[v.title,v.year,v.rating==null?'':'Nota TMDB: '+Number(v.rating).toFixed(1),v.overview].filter(Boolean).join(' • ');out.appendChild(p);}
-      }catch(e){out.textContent=e.message||'Consulta indisponível';}finally{button.disabled=false;}
-    }
     function renderVodDetailsModal(item, type) {
       const isSeries = item.type === 'series';
       return `
@@ -1654,7 +1641,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 <h2 class="text-2xl font-black text-white mt-2">${item.name}</h2>
                 <p class="text-xs md:text-sm text-white/80 mt-2 leading-relaxed">${item.synopsis || 'Título disponível no catálogo GALAXSTREAM PRO.'}</p>
 
-                ${false ? '<button class="tv-focusable mt-3 p-2 rounded bg-white/10" onclick="loadTmdbDetails(this)">Consultar TMDB</button><div id="tmdb-details" class="text-sm mt-2"></div><p class="text-xs mt-2">Este produto usa a API TMDB, mas não é endossado ou certificado pelo TMDB.</p>' : ''}
                 ${isSeries ? `
                   <div class="mt-4 space-y-2">
                     <div class="flex gap-2 overflow-x-auto no-scrollbar">
@@ -2058,10 +2044,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     
     const tvPrefs = (() => { try { return Object.assign({ language:'pt-BR', theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
     let settingsSection = 0;
-    const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Usar API TMDB','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajuste do player'];
+    const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajuste do player'];
     const languageNames={"pt-BR":"Português (Brasil)","pt-PT":"Português (Portugal)","en":"English","es":"Español","fr":"Français","it":"Italiano","de":"Deutsch","ar":"العربية"};
     const languageTitles={"pt-BR":"Configurações","pt-PT":"Definições","en":"Settings","es":"Configuración","fr":"Paramètres","it":"Impostazioni","de":"Einstellungen","ar":"الإعدادات"};
-    const languageLabels={"pt-PT":["Informação geral","Alterar imagem de fundo","Alterar idioma","Alterar formato de transmissão","Gerir categorias","Categorias rápidas","Categorias personalizadas","Alterar PIN","Limpar armazenamento","Definições de hora","Destaques da página inicial","EPG do canal selecionado","EPG na hora do servidor","Usar API TMDB","Próximo episódio automático","Modo RTL","Cancelar subscrição","Definições do leitor"],"en":["General information","Change background","Change language","Stream format","Manage categories","Quick categories","Custom categories","Change PIN","Clear storage","Time settings","Home highlights","Focused channel EPG","Server time EPG","Use TMDB API","Auto next episode","RTL mode","Cancel subscription","Player settings"],"es":["Información general","Cambiar fondo","Cambiar idioma","Formato de transmisión","Gestionar categorías","Categorías rápidas","Categorías personalizadas","Cambiar PIN","Borrar almacenamiento","Ajustes de hora","Destacados de inicio","EPG del canal seleccionado","EPG en hora del servidor","Usar API TMDB","Siguiente episodio automático","Modo RTL","Cancelar suscripción","Ajustes del reproductor"],"fr":["Informations générales","Changer le fond","Changer la langue","Format du flux","Gérer les catégories","Catégories rapides","Catégories personnalisées","Modifier le PIN","Vider le stockage","Réglages horaires","Accueil à la une","EPG de la chaîne sélectionnée","EPG à l’heure du serveur","Utiliser API TMDB","Épisode suivant automatique","Mode RTL","Annuler abonnement","Réglages du lecteur"],"it":["Informazioni generali","Cambia sfondo","Cambia lingua","Formato flusso","Gestisci categorie","Categorie rapide","Categorie personalizzate","Cambia PIN","Cancella memoria","Impostazioni orario","In evidenza","EPG canale selezionato","EPG ora server","Usa API TMDB","Prossimo episodio automatico","Modalità RTL","Annulla abbonamento","Impostazioni lettore"],"de":["Allgemeine Informationen","Hintergrund ändern","Sprache ändern","Streamformat","Kategorien verwalten","Schnellkategorien","Eigene Kategorien","PIN ändern","Speicher leeren","Zeiteinstellungen","Startseiten-Highlights","EPG des gewählten Senders","EPG in Serverzeit","TMDB API verwenden","Nächste Folge automatisch","RTL-Modus","Abo kündigen","Player-Einstellungen"],"ar":["معلومات عامة","تغيير الخلفية","تغيير اللغة","صيغة البث","إدارة الفئات","فئات سريعة","فئات مخصصة","تغيير الرمز","مسح التخزين","إعدادات الوقت","أبرز محتويات الرئيسية","دليل القناة المحددة","دليل بتوقيت الخادم","استخدام TMDB","الحلقة التالية تلقائياً","وضع RTL","إلغاء الاشتراك","إعدادات المشغل"]};
+    const languageLabels={"pt-PT":["Informação geral","Alterar imagem de fundo","Alterar idioma","Alterar formato de transmissão","Gerir categorias","Categorias rápidas","Categorias personalizadas","Alterar PIN","Limpar armazenamento","Definições de hora","Destaques da página inicial","EPG do canal selecionado","EPG na hora do servidor","Próximo episódio automático","Modo RTL","Cancelar subscrição","Definições do leitor"],"en":["General information","Change background","Change language","Stream format","Manage categories","Quick categories","Custom categories","Change PIN","Clear storage","Time settings","Home highlights","Focused channel EPG","Server time EPG","Auto next episode","RTL mode","Cancel subscription","Player settings"],"es":["Información general","Cambiar fondo","Cambiar idioma","Formato de transmisión","Gestionar categorías","Categorías rápidas","Categorías personalizadas","Cambiar PIN","Borrar almacenamiento","Ajustes de hora","Destacados de inicio","EPG del canal seleccionado","EPG en hora del servidor","Siguiente episodio automático","Modo RTL","Cancelar suscripción","Ajustes del reproductor"],"fr":["Informations générales","Changer le fond","Changer la langue","Format du flux","Gérer les catégories","Catégories rapides","Catégories personnalisées","Modifier le PIN","Vider le stockage","Réglages horaires","Accueil à la une","EPG de la chaîne sélectionnée","EPG à l’heure du serveur","Épisode suivant automatique","Mode RTL","Annuler abonnement","Réglages du lecteur"],"it":["Informazioni generali","Cambia sfondo","Cambia lingua","Formato flusso","Gestisci categorie","Categorie rapide","Categorie personalizzate","Cambia PIN","Cancella memoria","Impostazioni orario","In evidenza","EPG canale selezionato","EPG ora server","Prossimo episodio automatico","Modalità RTL","Annulla abbonamento","Impostazioni lettore"],"de":["Allgemeine Informationen","Hintergrund ändern","Sprache ändern","Streamformat","Kategorien verwalten","Schnellkategorien","Eigene Kategorien","PIN ändern","Speicher leeren","Zeiteinstellungen","Startseiten-Highlights","EPG des gewählten Senders","EPG in Serverzeit","Nächste Folge automatisch","RTL-Modus","Abo kündigen","Player-Einstellungen"],"ar":["معلومات عامة","تغيير الخلفية","تغيير اللغة","صيغة البث","إدارة الفئات","فئات سريعة","فئات مخصصة","تغيير الرمز","مسح التخزين","إعدادات الوقت","أبرز محتويات الرئيسية","دليل القناة المحددة","دليل بتوقيت الخادم","الحلقة التالية تلقائياً","وضع RTL","إلغاء الاشتراك","إعدادات المشغل"]};
     function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryKey(item) { return String(item.category || 'ABERTOS').trim().toUpperCase(); }
@@ -2114,8 +2100,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const option=(label,key,value)=>{const b=document.createElement('button');b.className='tv-focusable block w-full text-left px-4 py-3 mb-2 rounded-xl border border-white/25 '+(tvPrefs[key]===value?'bg-white text-slate-950':'bg-white/10');b.textContent=label;b.onclick=()=>setTvPref(key,value);panel.appendChild(b);};
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
       else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
-      else if(settingsSection===15){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
-      else if(settingsSection===17){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
+      else if(settingsSection===14){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
+      else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
       else if(settingsSection===4){
         const pl=getActivePlaylist();
         const id=String(pl && pl.id || '');
@@ -2147,8 +2133,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const search=document.createElement('input');search.placeholder='Buscar categoria';search.className='tv-focusable w-full p-3 bg-slate-900';panel.appendChild(search);const list=document.createElement('div');panel.appendChild(list);
         const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{const pinned=tvPrefs.pinnedGroups||[];const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 bg-white/10 mb-1';b.textContent=(pinned.includes(g)?'★ ':'☆ ')+g;b.onclick=()=>setTvPref('pinnedGroups',pinned.includes(g)?pinned.filter(x=>x!==g):[...pinned,g]);list.appendChild(b);});};search.oninput=draw;draw();
       }
-      else if(settingsSection===13){note('Integração TMDB suspensa nesta versão comercial. O catálogo utiliza os dados da lista IPTV.');}
-      else if(settingsSection===14){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
+      else if(settingsSection===13){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
       else if(settingsSection===2){for(const [code,label] of Object.entries(languageNames))option(label,'language',code);}
       else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
       else if(settingsSection===8){
@@ -2157,7 +2142,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         b.onclick=async()=>{try{if(!('caches' in window)){showToast('Cache gerenciado indisponível neste navegador.','info');return;}const keys=(await caches.keys()).filter(k=>/^galaxstream[-_]/i.test(k));await Promise.all(keys.map(k=>caches.delete(k)));showToast(keys.length?'Cache limpo.':'Nenhum cache gerenciado encontrado.','info');}catch(e){showToast('Não foi possível limpar o cache.','error');}};panel.appendChild(b);
       }
       else if(settingsSection===3){note('O formato original da URL é preservado. Para escolher o mecanismo de reprodução, acesse Ajuste do player.');}
-      else if(settingsSection===16){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
+      else if(settingsSection===15){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
     }
 function renderGeneralSettings(container) {
