@@ -1980,9 +1980,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           return;
         }
 
-        // Mantém itens VOD de demonstração se a lista importada tiver apenas canais ao vivo
-        const hasVod = parsedItems.some(i => i.type === 'filmes' || i.type === 'series');
         const finalItems = parsedItems.slice(0, 100000);
+        const firstCatalog = finalItems.some(i=>i.type==='canais')?'canais':finalItems.some(i=>i.type==='filmes')?'filmes':'series';
 
         const newPl = {
           id: 'pl-' + Date.now(),
@@ -1994,8 +1993,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
         appState.playlists.unshift(newPl);
         appState.activePlaylistId = newPl.id;
-        showToast(`"${name}" carregada com ${parsedItems.length} itens!`);
-        navigateTo('catalog', { catalogType: 'canais' });
+        selectedCategory = 'TODOS';
+        activeLiveChannelId = null;
+        showToast(`"${name}" carregada com ${finalItems.length} itens${parsedItems.length>finalItems.length?' (limite atingido)':''}!`);
+        navigateTo('catalog', { catalogType: firstCatalog });
       } catch (err) {
         console.error(err);
         showToast(addPlaylistMode==='xc'?'Conta XC: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':err.message):'Lista M3U: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível.':err.message), 'error');
