@@ -1030,7 +1030,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         live ? ['ts','hls','native'] : ['native','hls','ts'];
       if (live && mode !== 'native') order = hintHls ? ['hls','native','ts'] : hintTs || hintFlv ? ['ts','hls','native'] : file ? ['native','hls','ts'] : ['ts','hls','native'];
       if (mode === 'native') order = ['native'];
-      if (/\.mpd(?:$|[?#])|[?&]format=mpd(?:&|$)/i.test(url) && typeof dashjs !== 'undefined') order = ['dash'];
+      if (mode !== 'native' && /\.mpd(?:$|[?#])|[?&]format=mpd(?:&|$)/i.test(url) && typeof dashjs !== 'undefined') order = ['dash'];
       order = order.filter(x => x === 'native' || x === 'dash' || (x === 'hls' ? hls : ts));
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
       let reason='Sem resposta da transmissão';
@@ -1654,7 +1654,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 <h2 class="text-2xl font-black text-white mt-2">${item.name}</h2>
                 <p class="text-xs md:text-sm text-white/80 mt-2 leading-relaxed">${item.synopsis || 'Título disponível no catálogo GALAXSTREAM PRO.'}</p>
 
-                ${tvPrefs.tmdb ? '<button class="tv-focusable mt-3 p-2 rounded bg-white/10" onclick="loadTmdbDetails(this)">Consultar TMDB</button><div id="tmdb-details" class="text-sm mt-2"></div><p class="text-xs mt-2">Este produto usa a API TMDB, mas não é endossado ou certificado pelo TMDB.</p>' : ''}
+                ${false ? '<button class="tv-focusable mt-3 p-2 rounded bg-white/10" onclick="loadTmdbDetails(this)">Consultar TMDB</button><div id="tmdb-details" class="text-sm mt-2"></div><p class="text-xs mt-2">Este produto usa a API TMDB, mas não é endossado ou certificado pelo TMDB.</p>' : ''}
                 ${isSeries ? `
                   <div class="mt-4 space-y-2">
                     <div class="flex gap-2 overflow-x-auto no-scrollbar">
@@ -1771,8 +1771,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function activateAndOpenPlaylist(plId) {
       appState.activePlaylistId = plId;
       const pl = getActivePlaylist();
-      showToast(`Lista "${pl.name}" ativada (${pl.items.length} itens)!`);
-      navigateTo('catalog', { catalogType: 'canais' });
+      if(!pl)return;
+      selectedCategory='TODOS';activeLiveChannelId=null;
+      const items=pl.items||[];
+      showToast(`Lista "${pl.name}" ativada (${items.length} itens)!`);
+      navigateTo('catalog', { catalogType: items.some(i=>i.type==='canais')?'canais':items.some(i=>i.type==='filmes')?'filmes':'series' });
     }
 
     function deletePlaylistById(plId) {
@@ -2137,7 +2140,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const search=document.createElement('input');search.placeholder='Buscar categoria';search.className='tv-focusable w-full p-3 bg-slate-900';panel.appendChild(search);const list=document.createElement('div');panel.appendChild(list);
         const draw=()=>{list.textContent='';groups.filter(g=>g.toLowerCase().includes(search.value.toLowerCase())).slice(0,150).forEach(g=>{const pinned=tvPrefs.pinnedGroups||[];const b=document.createElement('button');b.className='tv-focusable block w-full text-left p-3 bg-white/10 mb-1';b.textContent=(pinned.includes(g)?'★ ':'☆ ')+g;b.onclick=()=>setTvPref('pinnedGroups',pinned.includes(g)?pinned.filter(x=>x!==g):[...pinned,g]);list.appendChild(b);});};search.oninput=draw;draw();
       }
-      else if(settingsSection===13){option('Ativar consulta TMDB','tmdb',true);option('Desativar consulta TMDB','tmdb',false);note('A consulta exige uma chave TMDB configurada no servidor.');}
+      else if(settingsSection===13){note('Integração TMDB suspensa nesta versão comercial. O catálogo utiliza os dados da lista IPTV.');}
       else if(settingsSection===14){option('Ativar próximo episódio','autoNext',true);option('Desativar próximo episódio','autoNext',false);}
       else if(settingsSection===2){note('Português (Brasil). Outros idiomas ainda não disponíveis.');}
       else if(settingsSection===9){note('Horário local do dispositivo: '+new Date().toLocaleString('pt-BR'));}
