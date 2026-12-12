@@ -2001,7 +2001,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         navigateTo('catalog', { catalogType: 'canais' });
       } catch (err) {
         console.error(err);
-        showToast('Não foi possível importar a lista. Verifique a URL, a conexão e as permissões do servidor.', 'error');
+        showToast(addPlaylistMode==='xc'?'Conta XC: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':err.message):'Não foi possível importar a lista. Verifique a URL, a conexão e as permissões do servidor.', 'error');
         if (statusEl) statusEl.classList.add('hidden');
       } finally {
         if (submitBtn) submitBtn.disabled = false;
