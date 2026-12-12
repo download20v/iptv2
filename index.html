@@ -1002,11 +1002,15 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     const playbackImports = new Map();
     const temporaryPlaylistSources = new Map();
     let refreshingPlaylistId=null;
-    function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;}
+    function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;const connection=document.getElementById('new-pl-connection');if(connection)connection.value=pl.direct?'direct':'proxy';}
     function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
     function streamFormatHint(raw){try{const u=new URL(raw),p=u.pathname.toLowerCase(),f=(u.searchParams.get('format')||u.searchParams.get('output')||'').toLowerCase();if(/\.m3u8?$/.test(p)||['hls','m3u8'].includes(f))return 'hls';if(/\.mpd$/.test(p)||f==='mpd')return 'dash';if(/\.flv$/.test(p)||f==='flv')return 'flv';if(/\.(mp4|m4v|mkv|webm|mov|avi|mp3|aac|m4a|ogg|ogv)$/.test(p)||['mp4','m4v','mkv','webm','mov','avi','mp3','aac','m4a','ogg','ogv'].includes(f))return 'file';if(/\.ts$/.test(p)||['ts','mpegts'].includes(f)||/\/live\/[^/]+\/[^/]+\/\d+$/.test(p))return 'ts';}catch(_){}return 'auto';}
     function streamEngineOrder(hint,mode,preference,supported){if(mode==='native')return ['native'];let order=hint==='dash'?['dash','native']:hint==='file'?['native']:hint==='hls'?(supported.nativeHls?['native','hls','ts']:['hls','native','ts']):hint==='ts'||hint==='flv'?['ts','native','hls']:['hls','ts','native'];if(hint==='auto'&&['hls','ts'].includes(preference))order=[preference,...order.filter(x=>x!==preference)];return order.filter(x=>x==='native'||!!supported[x]);}
+    function importHttpError(status){const e=Error('Fornecedor retornou HTTP '+status);e.status=status;return e;}
+    function directCatalogText(raw,base){if(!/^\s*\uFEFF?#EXTM3U/i.test(raw))throw Error('Lista M3U inválida');if(/^\s*#EXT-X-/im.test(raw))return '#EXTM3U\n#EXTINF:-1,Transmissão HLS\n'+base;let skipped=0;const lines=raw.split(/\r?\n/).map(line=>{const v=line.trim();if(!v||v.startsWith('#'))return line;try{const u=new URL(v,base);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.hash)return u.href;}catch(_){}skipped++;return '# URL omitida';});return {text:lines.join('\n'),skipped};}
+    async function importDirectHttps(rawUrl){const u=new URL(rawUrl);if(u.protocol!=='https:'||u.username||u.password||u.hash)throw Error('A conexão direta requer uma URL HTTPS válida autorizada pelo fornecedor.');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);try{const response=await fetch(u.href,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});if(!response.ok)throw importHttpError(response.status);const max=24*1024*1024;if(Number(response.headers.get('content-length'))>max)throw Error('Lista direta excede o limite de 24 MB.');let raw;if(response.body?.getReader){const reader=response.body.getReader(),decoder=new TextDecoder();let total=0;const chunks=[];for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('Lista direta excede o limite de 24 MB.');}chunks.push(decoder.decode(value,{stream:true}));}raw=chunks.join('')+decoder.decode();}else{raw=await response.text();if(raw.length>max)throw Error('Lista direta excede o limite de 24 MB.');}const result=directCatalogText(raw,response.url||u.href);const items=parseM3UText(typeof result==='string'?result:result.text);if(!items.length)throw Error('Nenhuma transmissão HTTPS válida na lista.');return {items,skipped:result.skipped||0};}catch(e){if(e.name==='AbortError')throw Error('Tempo de resposta da conexão direta excedido.');if(e instanceof TypeError)throw Error('Conexão direta indisponível: confira HTTPS, CORS e redirecionamentos com o fornecedor.');throw e;}finally{clearTimeout(timer);}}
     async function importPlaybackSource(source,output) {
+      if(source?.direct)return (await importDirectHttps(source.url)).items;
       const xc=source&&typeof source==='object'&&source.server;
       let payload=xc?{...source,output:output||preferredXcOutput()}:{url:source};if(!xc&&output){const u=new URL(source);if(/\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(u.searchParams.get('output'))){u.searchParams.set('output',output);payload={url:u.href};}}
       const response = await fetch('https://galaxstream-xc-proxy.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -1015,8 +1019,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       return parseM3UText(data.playlist);
     }
     function attachStreamToVideo(videoEl, url, onReady, onError) {
-      if(!videoEl||!url)return null;
+      if(!videoEl)return null;
+      if(!url){onError?.('Renove o acesso à lista para reproduzir.');return null;}
       const pl=getActivePlaylist();
+      if(pl?.direct)return attachResolvedStream(videoEl,url,onReady,onError);
       const old=pl?.items?.find(x=>x.url===url);
       const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
       if(old && pl.id.startsWith('cloud-') && /^http:/i.test(url)){
@@ -1042,7 +1048,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
-      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
+      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/HTTP (401|403|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
       const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
       if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
@@ -1073,6 +1079,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       function playing(){if(stopped)return;awaitingGesture=false;clearTimeout(timer);if(!ready){ready=true;if(onReady)onReady();}}
       function loaded(){if(!stopped)play();}
       function failed(){reason='Erro de mídia '+(videoEl.error?videoEl.error.code:'desconhecido');advance();}
+      function stopForStatus(status){if(![401,403,410,429].includes(Number(status)))return false;stopped=true;clean();if(onError)onError(Number(status)===410?'Sessão expirada (HTTP 410)':'Fornecedor retornou HTTP '+status);return true;}
       function advance(){
         if(stopped)return;
         clean();
@@ -1093,18 +1100,18 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         try{
           if(kind==='dash'){
             const p=dashjs.MediaPlayer().create(); engine={destroy:()=>p.reset()};
-            p.on(dashjs.MediaPlayer.events.ERROR,()=>{if(valid()){reason='DASH: erro de reprodução';advance();}});
+            p.on(dashjs.MediaPlayer.events.ERROR,e=>{if(valid()){if(stopForStatus(e?.error?.data?.response?.status||e?.error?.data?.status))return;reason='DASH: erro de reprodução';advance();}});
             p.initialize(videoEl,url,true);
           }else if(kind==='hls'){
             const p=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:25,backBufferLength:15,manifestLoadingMaxRetry:2,fragLoadingMaxRetry:3});
             engine=p;
             p.on(Hls.Events.MEDIA_ATTACHED,()=>{if(valid())p.loadSource(url);});
             p.on(Hls.Events.MANIFEST_PARSED,()=>{if(valid())play();});
-            p.on(Hls.Events.ERROR,(_,d)=>{if(!valid()||!d.fatal)return;reason='HLS: '+(d.details||d.type||'erro');if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
+            p.on(Hls.Events.ERROR,(_,d)=>{if(!valid())return;if(stopForStatus(d.response?.code||d.networkDetails?.status))return;if(!d.fatal)return;reason='HLS: '+(d.details||d.type||'erro');if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
             p.attachMedia(videoEl);
           }else if(kind==='ts'){
             const p=mpegts.createPlayer({type:hintFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:384,liveBufferLatencyChasing:live,autoCleanupSourceBuffer:true});
-            engine=p;p.on(mpegts.Events.ERROR,(type,detail)=>{if(valid()){reason='MPEG-TS: '+String(detail||type||'erro');advance();}});p.attachMediaElement(videoEl);p.load();play();
+            engine=p;p.on(mpegts.Events.ERROR,(type,detail,info)=>{if(valid()){if(stopForStatus(info?.code||info?.status))return;reason='MPEG-TS: '+String(detail||type||'erro');advance();}});p.attachMediaElement(videoEl);p.load();play();
           }else{videoEl.src=url;videoEl.load();play();}
         }catch(_){if(valid())advance();}
       }
@@ -1800,7 +1807,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           if(active)tags.appendChild(node('span','rounded-md bg-emerald-500/20 text-emerald-200 px-2 py-1 text-xs font-bold',tr('ATIVA')));
           title.appendChild(tags);top.appendChild(title);top.appendChild(node('span','text-xs text-white/70 shrink-0',counts.total.toLocaleString(currentLocale())+' '+tr('itens')));card.appendChild(top);
           const metrics=node('div','grid grid-cols-3 gap-2 my-3');for(const [key,label] of [['canais','Canais'],['filmes','Filmes'],['series','Séries']]){const m=node('div','rounded-lg bg-white/5 p-2 min-w-0');m.append(node('div','font-bold text-sm',counts[key].toLocaleString(currentLocale())),node('div','text-[10px] text-white/65',tr(label)));metrics.appendChild(m);}card.appendChild(metrics);
-          const hint=kind==='demo'?'Conteúdo demonstrativo, separado das listas importadas.':kind==='cloud'?'Lista vinculada à nuvem.':'Catálogo local. Renove o acesso se a reprodução expirar.';
+          const hint=kind==='demo'?'Conteúdo demonstrativo, separado das listas importadas.':kind==='cloud'?'Lista vinculada à nuvem.':pl.direct?'Conexão direta HTTPS. Após reiniciar, renove o acesso.':'Catálogo local. Renove o acesso se a reprodução expirar.';
           card.appendChild(node('p','text-xs text-white/60 mb-3',tr(hint)));
           const actions=node('div','flex flex-wrap gap-2');actions.appendChild(action(active?'Abrir lista':'Ativar e abrir',()=>activateAndOpenPlaylist(pl.id),'bg-white text-slate-950 border-white'));
           if(local){actions.appendChild(action('Renovar acesso',()=>beginPlaylistRefresh(index)));actions.appendChild(action('Renomear',()=>{details.replaceChildren();details.classList.remove('hidden');const input=node('input','tv-focusable bg-slate-900 border border-white/25 rounded-lg p-3 w-full text-sm');input.value=pl.name||'';input.maxLength=100;input.setAttribute('aria-label',tr('Nome da lista'));const line=node('div','flex flex-wrap gap-2 mt-2');line.append(action('Salvar',async()=>{const name=input.value.trim();if(!name){showToast(tr('Informe o nome da lista.'),'error');return;}pl.name=name;await persistImportedLists();if(currentScreen==='lists')renderListsScreen(container);showToast(tr('Nome atualizado.'));}),action('Cancelar',()=>{details.classList.add('hidden');details.replaceChildren();}));details.append(input,line);setFocusedElement(input);}));}
@@ -1812,13 +1819,14 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',items:p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
     async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){appState.playlists=[...saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'),...appState.playlists];if(appState.playlists.some(p=>p.id===saved.active))appState.activePlaylistId=saved.active;}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       appState.activePlaylistId = plId;
       persistImportedLists();
       const pl = getActivePlaylist();
       if(!pl)return;
+      if(pl.direct&&!temporaryPlaylistSources.has(pl.id)){showToast('Renove o acesso direto. A URL não é salva neste dispositivo.','info');beginPlaylistRefresh(appState.playlists.indexOf(pl));return;}
       selectedCategory='TODOS';activeLiveChannelId=null;
       const items=pl.items||[];
       showToast(`Lista "${pl.name}" ativada (${items.length} itens)!`);
@@ -1857,6 +1865,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
               ${addPlaylistMode === 'm3u' ? `
                 <input id="new-pl-url" autocomplete="off" autocapitalize="none" spellcheck="false" type="url" placeholder="URL M3U / M3U8 (ex: https://iptv-org.github.io/iptv/countries/br.m3u)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs md:text-sm border-2 border-white/20" />
+                <label class="block text-xs font-bold text-white/85" for="new-pl-connection">Modo de conexão</label>
+                <select id="new-pl-connection" class="tv-focusable w-full min-w-0 bg-slate-900 text-white border border-white/20 rounded-xl px-3 py-3 text-sm"><option value="proxy">Proxy autorizado (HTTP / HTTPS)</option><option value="direct">Direta HTTPS (CORS autorizado pelo fornecedor)</option></select>
+                <p class="text-xs text-white/75 break-words">Escolha a conexão permitida pelo fornecedor. No modo direto, o endereço fica apenas na memória da sessão. Não há troca automática de rota após recusa de acesso.</p>
                 <input id="new-pl-epg" type="url" placeholder="URL EPG Externo (Opcional)" class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
 
                 <!-- Botão rápido de 1 clique para testar lista pública IPTV-Org Brasil -->
@@ -1880,6 +1891,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                   <input id="new-xc-user" type="text" placeholder="Usuário" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
                   <input id="new-xc-pass" type="password" placeholder="Senha" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
                 </div>
+                <button id="xc-check-button" type="button" onclick="checkXcAccount()" class="tv-focusable w-full py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm font-bold">Verificar conta XC</button>
+                <div id="xc-check-result" role="status" aria-live="polite" class="hidden text-xs rounded-xl bg-slate-950/70 p-3 whitespace-pre-line"></div>
               `}
 
               <div id="m3u-loader-status" role="status" aria-live="polite" class="text-center text-xs font-bold text-amber-300 hidden"></div>
@@ -1987,6 +2000,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if (form) form.requestSubmit();
     }
 
+    async function checkXcAccount(){const server=document.getElementById('new-xc-url')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!server||!user||!pass){out.textContent='Preencha servidor, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://galaxstream-xc-proxy.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
     async function handleAddNewPlaylistForm(e) {
       e.preventDefault();
       const name = document.getElementById('new-pl-name').value.trim() || 'Nova Lista M3U';
@@ -2005,16 +2019,18 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
       try {
         let parsedItems = [];
-        let urlLabel = '', temporarySource=null;
+        let urlLabel = '', temporarySource=null,direct=false;
 
         if (addPlaylistMode === 'm3u') {
           urlLabel = document.getElementById('new-pl-url').value.trim();
-          temporarySource=urlLabel;
+          direct=document.getElementById('new-pl-connection')?.value==='direct';
+          temporarySource=direct?{direct:true,url:urlLabel}:urlLabel;
+          if(direct){setLoaderStatus('Importando diretamente por HTTPS…');const data=await importDirectHttps(urlLabel);parsedItems=data.items;if(data.skipped)showToast(data.skipped+' endereços não HTTPS foram omitidos.','info');}else{
           setLoaderStatus('Importando lista pelo servidor seguro…');
           const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
           const result=await response.json();
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
-          parsedItems=parseM3UText(result.playlist);
+          parsedItems=parseM3UText(result.playlist);}
         } else if (addPlaylistMode === 'xc') {
           const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
           const user = document.getElementById('new-xc-user').value.trim();
@@ -2046,7 +2062,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           id: previous?.id || 'pl-' + Date.now(),
           name,
           type: addPlaylistMode === 'xc' ? 'xc' : 'm3u',
-          url: urlLabel,
+          url: direct?'':urlLabel,
+          direct,
           items: finalItems
         };
 
