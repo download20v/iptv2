@@ -1933,8 +1933,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
         if (addPlaylistMode === 'm3u') {
           urlLabel = document.getElementById('new-pl-url').value.trim();
-          const rawM3u = await fetchM3UWithCorsFallback(urlLabel, setLoaderStatus);
-          parsedItems = parseM3UText(rawM3u);
+          setLoaderStatus('Importando lista pelo servidor seguro…');
+          const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
+          const result=await response.json();
+          if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
+          parsedItems=parseM3UText(result.playlist);
         } else if (addPlaylistMode === 'xc') {
           const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
           const user = document.getElementById('new-xc-user').value.trim();
@@ -1973,7 +1976,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         navigateTo('catalog', { catalogType: 'canais' });
       } catch (err) {
         console.error(err);
-        showToast(addPlaylistMode==='xc'?'Conta XC: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':err.message):'Não foi possível importar a lista. Verifique a URL, a conexão e as permissões do servidor.', 'error');
+        showToast(addPlaylistMode==='xc'?'Conta XC: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':err.message):'Lista M3U: '+(err.message==='Failed to fetch'?'Servidor intermediário inacessível.':err.message), 'error');
         if (statusEl) statusEl.classList.add('hidden');
       } finally {
         if (submitBtn) submitBtn.disabled = false;
