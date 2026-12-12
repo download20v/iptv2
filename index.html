@@ -1000,8 +1000,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const nativeHls = !!videoEl.canPlayType('application/vnd.apple.mpegurl');
       const hintHls = /\.m3u8?(?:$|[?#])|(?:format|type|output)=m3u8?/i.test(url);
       const hintTs = /\.ts(?:$|[?#])|(?:format|output)=(?:mpegts|ts)(?:&|$)/i.test(url) || /\/live\/[^/]+\/[^/]+\/\d+(?:$|[?#])/i.test(url);
-      const hintFlv = /\.flv(?:$|[?#])/i.test(url);
-      const file = /\.(mp4|m4v|webm|mp3|aac|m4a|ogg|ogv|mov|mkv)(?:$|[?#])/i.test(url);
+      const hintFlv = /\.flv(?:$|[?#])|[?&]format=flv(?:&|$)/i.test(url);
+      const file = /\.(mp4|m4v|webm|mp3|aac|m4a|ogg|ogv|mov|mkv)(?:$|[?#])|[?&]format=mp4(?:&|$)/i.test(url);
       let order = hintHls ? (nativeHls ? ['native','hls','ts'] : ['hls','native','ts']) :
         hintTs || hintFlv ? ['ts','native','hls'] : file ? ['native','hls','ts'] :
         live ? ['ts','hls','native'] : ['native','hls','ts'];
@@ -1968,8 +1968,12 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           const user = document.getElementById('new-xc-user').value.trim();
           const pass = document.getElementById('new-xc-pass').value.trim();
           urlLabel = `${server}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=ts`;
-          const rawXc = await fetchM3UWithCorsFallback(urlLabel, setLoaderStatus);
-          parsedItems = parseM3UText(rawXc);
+          setLoaderStatus('Conectando à Conta XC pelo servidor seguro…');
+          const response = await fetch('https://galaxstream-xc-proxy.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});
+          const result=await response.json();
+          if(!response.ok || !result.playlist)throw Error(result.error||'Falha na Conta XC');
+          parsedItems = parseM3UText(result.playlist);
+          urlLabel=server;
         }
 
         if (parsedItems.length === 0) {
@@ -1981,7 +1985,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
         // Mantém itens VOD de demonstração se a lista importada tiver apenas canais ao vivo
         const hasVod = parsedItems.some(i => i.type === 'filmes' || i.type === 'series');
-        const finalItems = hasVod ? parsedItems.slice(0, 100000) : [...parsedItems.slice(0, 100000), ...VOD_MOVIES_AND_SERIES];
+        const finalItems = parsedItems.slice(0, 100000);
 
         const newPl = {
           id: 'pl-' + Date.now(),
