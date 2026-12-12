@@ -238,7 +238,11 @@
       .live-channel-logo { display:none; }
       .live-categories button { padding:6px 5px; }
       .live-categories button .text-xs { font-size:10px; }
-      .live-preview { max-height:none; }
+      .live-preview { max-height:none; aspect-ratio:auto; display:flex; flex-direction:column; }
+      .live-preview video { aspect-ratio:16/9; height:auto; min-height:0; }
+      .live-preview .live-current-info { position:static; background:#111827; }
+      .live-preview #mini-player-status { top:4px; right:4px; max-width:calc(100% - 8px); font-size:9px; padding:2px 4px; overflow-wrap:anywhere; }
+      .live-controls > div { max-width:100%; }
       .live-player-panel { overflow-y:auto; }
       .live-player-panel .live-controls { flex-wrap:wrap; justify-content:flex-start; gap:4px; }
       .live-player-panel .live-controls button { font-size:10px; padding:6px; }
@@ -1419,7 +1423,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                   <button
                     type="button"
                     onclick="event.stopPropagation(); toggleLiveFav(window._liveQueue[${activeIndex}].id)"
-                    class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white border border-white/25 shrink-0">
+                    class="tv-focusable px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white border border-white/25 shrink-0">
                     ${currentChannel.favorite ? '★ Favorito' : '☆ Favoritar'}
                   </button>
                 </div>
