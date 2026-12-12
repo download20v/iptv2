@@ -214,8 +214,12 @@
     .footer-identity { min-width:0; display:flex; flex-direction:column; gap:3px; text-align:start; }
     .footer-identity-row { min-width:0; overflow-wrap:anywhere; }
     #footer-device-key,#footer-mac-address { font-family:monospace; user-select:text; -webkit-user-select:text; font-weight:700; overflow-wrap:anywhere; unicode-bidi:isolate; }
+    #footer-device-key { display:inline-block; max-width:100%; font-size:.82em; line-height:1.25; font-weight:500; letter-spacing:0; vertical-align:baseline; overflow-wrap:anywhere; }
+    #footer-key-label { font-weight:600; }
+    #footer-mac-address { font-size:1em; }
     #video-player-overlay { bottom:var(--device-footer-height,0px); }
     @media(max-width:700px){ #app-footer { flex-direction:column; align-items:stretch; padding:7px 12px calc(7px + env(safe-area-inset-bottom,0px)); font-size:11px; gap:3px; } #footer-status-line { text-align:center; } .footer-identity-row { text-align:center; } }
+    @media(max-width:700px){ #app-footer { padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px)); gap:2px; } .footer-identity { gap:1px; } #footer-device-key { display:block; font-size:clamp(8px,2.15vw,10px); font-weight:500; max-width:100%; text-align:center; } }
     @media(max-height:450px) and (orientation:landscape){ #app-footer { font-size:10px; padding-top:4px; padding-bottom:4px; gap:3px 10px; } .footer-identity { gap:1px; } }
   </style>
 </head>
