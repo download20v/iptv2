@@ -936,8 +936,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           } else {
             const raw = /^\\s*#EXTM3U/i.test(remote.payload) || /^\\s*#EXTINF:/im.test(remote.payload)
               ? remote.payload
-              : await fetchM3UWithCorsFallback(remote.payload);
-            items = parseM3UText(raw).slice(0, 100000);
+              : null;
+            items = raw===null ? await importPlaybackSource(remote.payload) : parseM3UText(raw).slice(0, 100000);
           }
           if (!items.length) continue;
           const id = 'cloud-' + remote.id;
@@ -960,7 +960,38 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       }
     }
 
+    const playbackImports = new Map();
+    async function importPlaybackSource(source) {
+      const response = await fetch('https://galaxstream-xc-proxy.onrender.com/m3u', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:source})});
+      const data=await response.json();
+      if(!response.ok||!data.playlist)throw Error(data.error||'Falha ao atualizar transmissão');
+      return parseM3UText(data.playlist);
+    }
     function attachStreamToVideo(videoEl, url, onReady, onError) {
+      if(!videoEl||!url)return null;
+      const pl=getActivePlaylist();
+      const old=pl?.items?.find(x=>x.url===url);
+      const source=pl?.url;
+      const canRefresh=old && typeof source==='string' && /^https?:\/\//i.test(source) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url)) && (pl.type!=='xc'||/get\.php/i.test(source));
+      if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
+      let stopped=false,engine=null;
+      const key=pl.id+'|'+source;
+      let cached=playbackImports.get(key);
+      if(!cached||Date.now()-cached.time>600000){
+        const promise=importPlaybackSource(source);
+        cached={time:Date.now(),promise};playbackImports.set(key,cached);
+        promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
+      }
+      cached.promise.then(items=>{
+        if(stopped||!videoEl.isConnected)return;
+        const matches=items.filter(x=>x.name===old.name&&x.category===old.category);
+        const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);
+        if(!match)throw Error('Canal não encontrado na lista atualizada');
+        engine=attachResolvedStream(videoEl,match.url,onReady,onError);
+      }).catch(e=>{if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');});
+      return {destroy(){stopped=true;if(engine)engine.destroy();}};
+    }
+    function attachResolvedStream(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
       // Xtream M3U Plus streams can use a plain HTTP origin.
       let source;
