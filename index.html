@@ -11,6 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js'"></script>
   <!-- QR gerado localmente no dispositivo; o token não é enviado a serviços de imagem. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
   <!-- Fontes Inter & Outfit -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -192,6 +193,14 @@
       #app-main { min-height: 0; }
     }
     @media (max-width: 700px) {
+      .live-layout { display:flex; flex-direction:column; overflow-y:auto; }
+      .live-layout > aside:first-of-type { height:auto; min-height:110px; max-height:180px; flex-shrink:0; }
+      .live-layout > section { height:auto; min-height:360px; flex-shrink:0; }
+      .live-layout > section > div:first-child { flex-wrap:wrap; }
+      .live-layout > section > div:first-child > div:first-child { flex-basis:100%; min-width:0; }
+      .live-layout > aside:last-of-type { height:auto; flex-shrink:0; }
+      .live-layout > aside:last-of-type > div:last-child { flex-direction:row; }
+
       #app-header { flex-wrap: wrap; gap: 8px; }
       #app-header > div { min-width: 0; }
       #app-footer { font-size: 10px; }
@@ -855,7 +864,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     let currentScreen = 'home';
     let catalogType = 'canais';
     let selectedCategory = 'TODOS';
-    let selectedEpgDay = '5';
+    let selectedEpgDay = String(new Date().getDate());
     let activeLiveChannelId = null;
     let isMiniMuted = true;
     let vodSearchQuery = '';
@@ -1021,7 +1030,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         live ? ['ts','hls','native'] : ['native','hls','ts'];
       if (live && mode !== 'native') order = hintHls ? ['hls','native','ts'] : hintTs || hintFlv ? ['ts','hls','native'] : file ? ['native','hls','ts'] : ['ts','hls','native'];
       if (mode === 'native') order = ['native'];
-      order = order.filter(x => x === 'native' || (x === 'hls' ? hls : ts));
+      if (/\.mpd(?:$|[?#])|[?&]format=mpd(?:&|$)/i.test(url) && typeof dashjs !== 'undefined') order = ['dash'];
+      order = order.filter(x => x === 'native' || x === 'dash' || (x === 'hls' ? hls : ts));
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
       let reason='Sem resposta da transmissão';
       const play=()=>{try{const p=videoEl.play();if(p&&p.catch)p.catch(e=>{if(e.name==='NotAllowedError'&&!stopped){videoEl.muted=true;try{const retry=videoEl.play();if(retry&&retry.catch)retry.catch(()=>{});}catch(_){}}});}catch(_){}};
@@ -1052,7 +1062,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         timer=setTimeout(()=>{if(valid()&&!ready)advance();},18000);
         if(live)watchdog=setInterval(()=>{if(!valid()||!ready||videoEl.paused)return;const t=videoEl.currentTime;if(Math.abs(t-lastTime)<0.05)stalled++;else stalled=0;lastTime=t;if(stalled>=4)advance();},4000);
         try{
-          if(kind==='hls'){
+          if(kind==='dash'){
+            const p=dashjs.MediaPlayer().create(); engine={destroy:()=>p.reset()};
+            p.on(dashjs.MediaPlayer.events.ERROR,()=>{if(valid()){reason='DASH: erro de reprodução';advance();}});
+            p.initialize(videoEl,url,true);
+          }else if(kind==='hls'){
             const p=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:25,backBufferLength:15,manifestLoadingMaxRetry:2,fragLoadingMaxRetry:3});
             engine=p;
             p.on(Hls.Events.MEDIA_ATTACHED,()=>{if(valid())p.loadSource(url);});
@@ -1259,7 +1273,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           <div class="festive-snow absolute inset-0 z-0"></div>
           <div class="festive-lights w-full absolute top-0 left-0 z-10"></div>
 
-          <div class="relative z-10 flex-1 grid grid-cols-12 h-full overflow-hidden">
+          <div class="live-layout relative z-10 flex-1 grid grid-cols-12 h-full overflow-hidden">
             <!-- COLUNA 1: CATEGORIAS -->
             <aside class="col-span-4 lg:col-span-3 h-full bg-black/55 border-r border-white/10 flex flex-col p-3 md:p-4 overflow-hidden backdrop-blur-md">
               <div class="flex items-center justify-between px-1.5 pb-2.5 mb-2 border-b border-white/10">
@@ -1346,7 +1360,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 <!-- Status de Carregamento do Mini-Player -->
                 <div id="mini-player-status" class="absolute top-3 right-3 px-3 py-1 rounded-full bg-black/75 border border-white/20 text-[11px] font-extrabold text-emerald-300 flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                  <span id="mini-status-label">Conectando HLS...</span>
+                  <span id="mini-status-label">Conectando transmissão...</span>
                 </div>
 
                 <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3.5 flex items-end justify-between">
