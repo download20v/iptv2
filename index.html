@@ -844,27 +844,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           type: 'm3u',
           url: 'Portal GALAXSTREAM PRO/demo/galax_tv_full.m3u',
           items: defaultCombinedItems
-        },
-        {
-          id: 'pl-zyron',
-          name: 'Zyron',
-          type: 'm3u',
-          url: 'Portal GALAXSTREAM PRO/playlist/zyron.m3u',
-          items: defaultCombinedItems
-        },
-        {
-          id: 'pl-433',
-          name: '433470416',
-          type: 'xc',
-          url: 'http://tv.Portal GALAXSTREAM PRO:8080/get.php?username=433470416&password=892104&type=m3u_plus&output=ts',
-          items: defaultCombinedItems
-        },
-        {
-          id: 'pl-blackbr',
-          name: 'BlackBR m3u',
-          type: 'm3u',
-          url: 'https://iptv-org.github.io/iptv/languages/por.m3u',
-          items: defaultCombinedItems
         }
       ],
       showMatches: false
@@ -1843,7 +1822,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               <p class="text-sm md:text-base font-extrabold text-white leading-snug">Adicionar lista pelo celular</p>
               <p class="text-xs md:text-sm text-sky-100/90">Abra o portal GALAXSTREAM PRO no celular e vincule esta Smart TV. O QR identifica somente esta TV e usa um código temporário de pareamento.</p>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
-              <button type="button" id="btn-tv-pairing-retry" onclick="createTvPairingQR()" class="tv-focusable px-4 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-extrabold border border-white/25">Gerar / atualizar QR Code</button>
             </div>
             <div class="bg-white p-2 rounded-xl shadow-2xl border-2 border-white justify-self-center sm:justify-self-end">
               <div id="tv-pairing-qr" class="w-32 h-32 md:w-40 md:h-40 flex items-center justify-center text-center text-slate-700 text-xs font-bold">Gerando QR automaticamente…</div>
@@ -1879,20 +1857,16 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     async function createTvPairingQR() {
       const status = document.getElementById('tv-pairing-status');
       const qrBox = document.getElementById('tv-pairing-qr');
-      const retry = document.getElementById('btn-tv-pairing-retry');
       if (!status || !qrBox) return;
       if (!appState.macAddress || !appState.deviceKey) {
         status.textContent = 'Preparando a identificação automática deste dispositivo…';
         status.className = 'text-xs font-bold text-amber-300';
         qrBox.innerHTML = '<div class="p-2 text-center text-slate-700 text-xs font-bold">Identificando dispositivo automaticamente…</div>';
-        if (retry) retry.disabled = false;
-        if (retry) retry.disabled = false;
         return;
       }
       status.textContent = 'Solicitando um código temporário e seguro ao servidor…';
       status.className = 'text-xs font-bold text-amber-300';
       qrBox.textContent = 'Gerando QR…';
-      if (retry) retry.disabled = true;
       try {
         const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/pairing/create', {
           method: 'POST',
@@ -1922,8 +1896,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         status.textContent = 'Não foi possível gerar o QR: ' + (err.message || 'falha de comunicação com a API.');
         status.className = 'text-xs font-bold text-rose-300';
         console.warn('Falha ao gerar QR de pareamento:', err);
-      } finally {
-        if (retry) retry.disabled = false;
       }
     }
 
