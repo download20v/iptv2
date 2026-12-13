@@ -349,7 +349,6 @@
     .settings-info-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.6rem; align-items:start; padding:.35rem .15rem; font-size:.9rem; line-height:1.35; }
     .settings-info-row dt { color:#c7e9f8; font-weight:600; }
     .settings-info-row dd { margin:0; text-align:end; color:#f1faff; font-weight:700; overflow-wrap:anywhere; }
-    .settings-manage { width:auto; max-width:100%; font-size:.8rem; min-height:2.2rem; }
     .settings-flow-options { padding-top:.1rem; }
     .settings-flow-note { margin:.8rem .15rem; font-size:.8rem; color:#bbd6e8; line-height:1.45; }
     @media(max-width:700px){ .settings-layout{padding:.5rem .35rem;} .settings-header{padding:.2rem 0 .6rem;} .settings-header h1{font-size:1.65rem;} .settings-columns{grid-template-columns:minmax(0,43%) minmax(0,1fr);gap:.4rem;} .settings-nav-item,.settings-choice{font-size:.75rem;padding:.55rem .4rem;min-height:2.4rem;} .settings-info-group h2{font-size:1rem;} .settings-info-row{grid-template-columns:minmax(0,1fr);gap:.1rem;font-size:.75rem;padding:.3rem 0;} .settings-info-row dd{text-align:start;} }
@@ -2353,15 +2352,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // -------------------------------------------------------------------------
     // TELA 6: CONFIGURAÇÕES & MODAL INTEGRADO DO PORTAL WEB (Portal LumiaPlay)
     // -------------------------------------------------------------------------
-    function generateDeviceKey() {
-      const bytes = new Uint8Array(24);
-      crypto.getRandomValues(bytes);
-      const key = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-      const field = document.getElementById('device-key-input');
-      if (field) { field.value = key; field.type = 'text'; }
-      showToast('Chave segura gerada. Salve a identificação para registrar esta TV.');
-    }
-
     function updateDeviceFooterHeight(){const footer=document.getElementById('app-footer');if(footer)document.documentElement.style.setProperty('--device-footer-height',footer.getBoundingClientRect().height+'px');}
     function refreshDeviceFooter() {
       const keyEl = document.getElementById('footer-device-key');
@@ -2371,34 +2361,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       updateDeviceFooterHeight();
     }
 
-    function saveDeviceIdentity() {
-      const macInput = document.getElementById('device-mac-input');
-      const keyInput = document.getElementById('device-key-input');
-      const mac = (macInput?.value || appState.macAddress || '').trim().toUpperCase();
-      let key = (keyInput?.value || '').trim();
-      if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) {
-        showToast('Não foi possível criar o ID local deste dispositivo. Atualize o aplicativo.', 'error');
-        return false;
-      }
-      if (!key) {
-        generateDeviceKey();
-        key = (keyInput?.value || '').trim();
-      }
-      if (key.length < 32) {
-        showToast('A chave exclusiva deve ter pelo menos 32 caracteres. Use Gerar chave segura.', 'error');
-        return false;
-      }
-      appState.macAddress = mac;
-      appState.deviceKey = key;
-      localStorage.setItem('galax_mac_address', mac);
-      localStorage.setItem('galax_device_key', key);
-      refreshDeviceFooter();
-      showToast('Identificação exclusiva desta Smart TV salva. A chave gerada é exclusiva deste aparelho.');
-      renderSettingsScreen(document.getElementById('app-main'));
-      return true;
-    }
-
-    
     const tvPrefs = (() => { try { return Object.assign({ language:'pt-BR', theme:'original', sports:true, rtl:false, livePlayer:'auto', liveBuffer:'stable', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',liveBuffer:'stable',vodPlayer:'auto'}; } })();
     let settingsSection = 0;
     const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajuste do player'];
@@ -2482,7 +2444,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       'Formato de fluxo':['Formato de transmissão','Stream format','Formato de transmisión','Format du flux','Formato flusso','Streamformat','صيغة البث'],
       'MAC virtual':['MAC virtual','Virtual MAC','MAC virtual','MAC virtuel','MAC virtuale','Virtuelle MAC','عنوان MAC افتراضي'],
       'Área da tela':['Área do ecrã','Viewport size','Área de pantalla','Zone d’affichage','Area dello schermo','Anzeigebereich','مساحة العرض'],
-      'Gerenciar identificação':['Gerir identificação','Manage device identity','Gestionar identificación','Gérer l’identification','Gestisci identificazione','Gerätekennung verwalten','إدارة هوية الجهاز'],
       'Não verificado':['Não verificado','Not verified','No verificado','Non vérifié','Non verificato','Nicht verifiziert','غير متحقق'],
       'Não configurada':['Não configurada','Not configured','No configurada','Non configurée','Non configurata','Nicht konfiguriert','غير مهيأ'],
       'Preferência de fluxo salva':['Preferência de transmissão guardada','Stream preference saved','Preferencia guardada','Préférence enregistrée','Preferenza salvata','Streampräferenz gespeichert','تم حفظ تفضيل البث']
@@ -2506,8 +2467,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         ['Chave do dispositivo:',appState.deviceKey?String(appState.deviceKey).slice(-15):tr('Não configurada')],
         ['Área da tela',document.documentElement.clientWidth+' × '+document.documentElement.clientHeight]
       ]);
-      const manage=document.createElement('button');manage.className='tv-focusable settings-choice settings-manage';manage.type='button';manage.textContent=tr('Gerenciar identificação');
-      manage.onclick=()=>{panel.textContent='';renderGeneralSettings(panel);localizeGeneral(panel);const back=panel.querySelector('button');if(back)setFocusedElement(back);};panel.appendChild(manage);
     }
     function renderStreamFormatSettings(panel){
       const selected=['hls','ts'].includes(tvPrefs.streamFormat)?tvPrefs.streamFormat:'auto';
@@ -2619,53 +2578,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       else if(settingsSection===15){note('O cancelamento depende do serviço de assinatura. Nenhuma assinatura será alterada por esta tela.');}
       else {note('Recurso em preparação. Ainda não disponível nesta versão.');}
     }
-function renderGeneralSettings(container) {
-      container.innerHTML = `
-        <div class="w-full h-full flex flex-col items-center justify-start pt-4 px-5 md:px-12 screen-animate">
-          <div class="w-full max-w-2xl space-y-3.5">
-            <div class="flex items-center gap-3 mb-4">
-              <button tabindex="0" onclick="selectSettingsSection(0)" class="tv-focusable w-10 h-10 rounded-xl bg-white/10 border-2 border-white/25 flex items-center justify-center text-white font-bold">←</button>
-              <h1 class="text-2xl font-black text-white">Configurações da Smart TV</h1>
-            </div>
-
-            <section class="p-4 rounded-2xl bg-slate-950/85 border-2 border-fuchsia-400/40 space-y-3">
-              <div>
-                <div class="text-base font-extrabold text-white">Identificação exclusiva desta Smart TV</div>
-                <p class="text-xs text-purple-200/80 mt-1">O aplicativo cria automaticamente um ID virtual e uma chave exclusiva para cada instalação.</p>
-              </div>
-              <label class="block text-xs font-bold text-purple-100">ID automático deste dispositivo</label>
-              <input id="device-mac-input" value="${appState.macAddress}" readonly aria-readonly="true" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-sm opacity-80" />
-              <label class="block text-xs font-bold text-purple-100">Chave exclusiva do dispositivo</label>
-              <input id="device-key-input" type="password" value="" placeholder="Chave exclusiva desta TV" autocomplete="new-password" class="tv-focusable w-full px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-sm" />
-              <button type="button" onclick="generateDeviceKey()" class="tv-focusable w-full px-3 py-2 rounded-xl bg-white/10 border border-emerald-300/40 text-emerald-200 font-bold text-xs">Gerar chave segura exclusiva para esta TV</button>
-              <p class="text-[11px] text-amber-200">Este é um identificador virtual exclusivo da instalação, não o MAC físico. Ele permite o pareamento automático em navegadores de Smart TV, Android, celular e computador. Não limpe os dados do navegador se quiser manter o vínculo.</p>
-              <button type="button" onclick="saveDeviceIdentity()" class="tv-focusable w-full px-4 py-3 rounded-xl bg-fuchsia-600 text-white font-black text-sm">Salvar identificação desta TV</button>
-              <button type="button" onclick="if(saveDeviceIdentity()) navigateTo('add-playlist')" class="tv-focusable w-full px-4 py-3 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">Salvar e gerar QR Code</button>
-            </section>
-
-            <button
-              data-default-focus="true"
-              tabindex="0"
-              onclick="setTvPref('sports', !isSportsHighlight())"
-              class="tv-focusable w-full p-4 rounded-2xl bg-slate-950/80 border-2 border-white/20 flex items-center justify-between text-left">
-              <div>
-                <div class="text-base font-extrabold text-white">Exibir "Próximos jogos" na página inicial</div>
-                <div class="text-xs text-purple-200/70">Mostra ou oculta a barra inferior de partidas esportivas na Home</div>
-              </div>
-              <span class="px-4 py-1 rounded-full text-xs font-black ${appState.showMatches ? 'bg-emerald-400 text-slate-950' : 'bg-white/15 text-white'}">
-                ${appState.showMatches ? 'ATIVADO' : 'OCULTO'}
-              </span>
-            </button>
-
-          </div>
-        </div>
-      `;
-      const macField = document.getElementById('device-mac-input');
-      const keyField = document.getElementById('device-key-input');
-      if (macField) macField.value = appState.macAddress || '';
-      if (keyField) keyField.value = appState.deviceKey || '';
-    }
-
     function openWebPortalDrawer() { navigateTo('lists'); }
 
     function closeWebPortalDrawer() {
