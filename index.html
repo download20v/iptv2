@@ -357,6 +357,27 @@
     .highlight-vod-card img{height:2.75rem;width:1.85rem;object-fit:cover;flex-shrink:0;border-radius:.25rem;}
     .highlight-vod-card span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     #highlight-title{white-space:normal;min-width:0;}
+    .notification-bell{position:relative;color:#e1f9ff;flex-shrink:0}
+    #notification-count{position:absolute;top:-.3rem;right:-.3rem;min-width:1.1rem;height:1.1rem;padding:0 .18rem;border-radius:1rem;background:#f9ce61;color:#182133;font-weight:800;font-size:.65rem;line-height:1.1rem;text-align:center}
+    #lumia-notifications[hidden],#notification-count[hidden]{display:none!important}
+    #lumia-notifications{position:fixed;inset:0 0 var(--device-footer-height,0px) 0;z-index:55}
+    .notification-backdrop{position:absolute;inset:0;background:rgba(3,8,22,.24)}
+    #notification-drawer{position:absolute;top:0;right:0;bottom:0;width:43%;max-width:36rem;min-width:18rem;display:flex;flex-direction:column;gap:.65rem;background:linear-gradient(145deg,#10172b,#111e36);border-left:1px solid #527795;box-shadow:-1rem 0 3rem rgba(0,0,0,.5);padding:calc(var(--tv-safe-y,.5rem) + 1rem) calc(var(--tv-safe-x,.5rem) + .65rem) 1rem 1rem;color:#eaf8ff}
+    .notification-header,.notification-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-shrink:0}
+    .notification-header h2{font-size:1.45rem;font-weight:800}
+    .notification-toolbar{font-size:.75rem;color:#bcdbe9;flex-wrap:wrap}
+    .notification-action{padding:.4rem .6rem;border:1px solid #60758c;border-radius:.45rem;font-weight:700;background:#192b42}
+    #notification-close{font-size:1.3rem;line-height:1}
+    #notification-list{min-height:0;flex:1 1 0%;overflow-y:auto;overflow-x:hidden;padding:.15rem .2rem}
+    .notification-card{width:100%;text-align:start;padding:.8rem .9rem;margin-bottom:.7rem;border:1px solid #48617f;border-radius:.7rem;background:#1a2740;display:block;overflow-wrap:anywhere}
+    .notification-card[data-unread="true"]{border-color:#7de9ff;background:#20334d}
+    .notification-card-top{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.4rem;color:#9acddd;font-size:.68rem}
+    .notification-card h3{font-size:1rem;font-weight:800;line-height:1.35;margin-bottom:.35rem}
+    .notification-card p{font-size:.82rem;line-height:1.5;color:#cde5f2;white-space:pre-wrap}
+    .notification-card .notification-link{display:block;margin-top:.6rem;color:#78e8ff;font-size:.75rem;font-weight:700}
+    #notification-status{font-size:.72rem;color:#bcdbe9;flex-shrink:0}
+    #notification-drawer .tv-focusable:focus,#notification-drawer .tv-focusable.is-focused{transform:none;outline:2px solid #8bf1ff!important;outline-offset:-2px;box-shadow:none}
+    @media(max-width:700px){#notification-drawer{width:100%;min-width:0;max-width:none;padding:.75rem}.notification-header h2{font-size:1.2rem}}
   </style>
 </head>
 <body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
@@ -422,6 +443,9 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
         </svg>
       </button>
+      <button id="btn-header-notifications" type="button" tabindex="0" onclick="openNotifications()" aria-label="Notificações" aria-expanded="false" aria-controls="lumia-notifications" class="tv-focusable notification-bell w-10 h-10 md:w-11 md:h-11 rounded-xl bg-white/10 border-2 border-white/30 flex items-center justify-center">
+        <svg class="w-5 h-5 md:w-6 md:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="notification-count" hidden></span>
+      </button>
     </div>
   </header>
 
@@ -446,6 +470,16 @@
       <div class="footer-identity-row"><span id="footer-mac-label">Endereço MAC:</span> <strong id="footer-mac-address" dir="ltr">Não configurado</strong></div>
     </div>
   </footer>
+
+  <div id="lumia-notifications" hidden>
+    <div class="notification-backdrop" onclick="closeNotifications()" aria-hidden="true"></div>
+    <aside id="notification-drawer" role="dialog" aria-modal="true" aria-labelledby="notification-heading">
+      <header class="notification-header"><h2 id="notification-heading">♧ Notificações</h2><button id="notification-close" type="button" class="tv-focusable notification-action" onclick="closeNotifications()" aria-label="Fechar">×</button></header>
+      <div class="notification-toolbar"><span id="notification-summary" aria-live="polite"></span><button id="notification-read-all" type="button" class="tv-focusable notification-action" onclick="markAllNotificationsRead()">Marcar todas como lidas</button></div>
+      <div id="notification-list" data-tv-scroll></div>
+      <p id="notification-status" role="status"></p>
+    </aside>
+  </div>
 
   <!-- ===================================================================== -->
   <!-- PLAYER DE VÍDEO EM TELA CHEIA (HLS.JS + MP4 FALLBACK)                 -->
@@ -1327,6 +1361,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // 5. NAVEGAÇÃO ENTRE TELAS
     // =========================================================================
     function navigateTo(screen, opts = {}) {
+      if(notificationsOpen())closeNotifications(false);
       cancelLivePreviewFocus();
       if (miniHls) {
         miniHls.destroy();
@@ -2888,10 +2923,12 @@ function renderGeneralSettings(container) {
     }
 
     function getVisibleFocusables() {
+      if(notificationsOpen())return Array.from(document.querySelectorAll('#notification-drawer .tv-focusable')).filter(el=>!el.disabled&&!el.hidden&&el.getBoundingClientRect().height>0);
       const playerOpen = !document.getElementById('video-player-overlay').classList.contains('hidden');
       const modalOpen = !document.getElementById('web-portal-modal').classList.contains('hidden');
       const root = playerOpen ? document.getElementById('video-player-overlay') : modalOpen ? document.getElementById('web-portal-modal') : document.getElementById('app-main');
       const nodes=Array.from(root.querySelectorAll('.tv-focusable, button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'));if(!playerOpen&&!modalOpen&&currentScreen==='home'&&homeHighlightMode()!=='off')nodes.push(...document.querySelectorAll('#sports-ticker .tv-focusable'));
+      if(!playerOpen&&!modalOpen)nodes.push(...document.querySelectorAll('#app-header .tv-focusable'));
       return nodes
         .filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.hidden'); });
     }
@@ -2923,6 +2960,7 @@ function renderGeneralSettings(container) {
     }
 
     function handleTvBack() {
+      if(notificationsOpen()){closeNotifications();return;}
       if (!document.getElementById('video-player-overlay').classList.contains('hidden')) { closePlayer(); return; }
       if (!document.getElementById('web-portal-modal').classList.contains('hidden')) { closeWebPortalDrawer(); return; }
       if (selectedVodItem) { selectedVodItem = null; renderVodGridScreen(document.getElementById('app-main'), catalogType); return; }
@@ -2938,6 +2976,13 @@ function renderGeneralSettings(container) {
     try{const tv=window.tizen?.tvinputdevice;if(tv)for(const name of ['ChannelUp','ChannelDown','MediaPlayPause','MediaTrackNext','MediaTrackPrevious','0','1','2','3','4','5','6','7','8','9']){try{tv.registerKey(name);}catch(_){}}}catch(_){}
     document.addEventListener('keydown', (e) => {
       const key = ({37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',13:'Enter',427:'ChannelUp',428:'ChannelDown'})[e.keyCode]||e.key;
+      if(notificationsOpen()){
+        if(key==='Tab'){e.preventDefault();const nodes=getVisibleFocusables();const index=nodes.indexOf(document.activeElement);if(nodes.length)setFocusedElement(nodes[(index+(e.shiftKey?-1:1)+nodes.length)%nodes.length]);return;}
+        if(['Escape','Backspace','BrowserBack','GoBack','XF86Back'].includes(key)||[8,10009,461,166].includes(e.keyCode)){e.preventDefault();e.stopPropagation();closeNotifications();return;}
+        if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key)){e.preventDefault();e.stopPropagation();moveSpatialFocus(key);return;}
+        if(['Enter','Select',' '].includes(key)){e.preventDefault();e.stopPropagation();const nodes=getVisibleFocusables();const target=nodes.includes(document.activeElement)?document.activeElement:nodes[0];if(target&&!e.repeat)target.click();return;}
+        return;
+      }
       const active = document.activeElement;
       const isTyping = active && (['INPUT', 'TEXTAREA'].includes(active.tagName) || active.isContentEditable);
       const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -2967,7 +3012,7 @@ function renderGeneralSettings(container) {
 
     document.addEventListener('mouseover', (e) => {
       const el = e.target.closest('.tv-focusable');
-      if (el) setFocusedElement(el);
+      if (el&&(!notificationsOpen()||el.closest('#notification-drawer'))) setFocusedElement(el);
     });
 
     // Atualiza relógio do EPG a cada 15 segundos
@@ -3060,6 +3105,61 @@ function renderGeneralSettings(container) {
       }
     }
 
+    // Public announcements, no account credentials and no browser push permission.
+    const notificationFallback=[
+      {id:'lumia-20261213-settings',date:'2026-12-13',title:'Novos ajustes do LumiaPlay',body:'Personalize os destaques da página inicial e o formato de fluxo em Ajustes.',action:'highlights'},
+      {id:'lumia-20261213-brand',date:'2026-12-13',title:'Bem-vindo ao LumiaPlay',body:'Nova identidade visual. Suas listas e a identificação do dispositivo foram preservadas.'}
+    ];
+    let notifications=notificationFallback.slice(),notificationBusy=false,notificationOffline=false,notificationReturnFocus=null;
+    let notificationReads=(()=>{try{const v=JSON.parse(localStorage.getItem('lumia_notification_reads')||'[]');return new Set(Array.isArray(v)?v.filter(x=>typeof x==='string').slice(-500):[]);}catch(_){return new Set();}})();
+    function notificationsOpen(){const el=document.getElementById('lumia-notifications');return !!el&&!el.hidden;}
+    function normalizeNotifications(raw){
+      if(!raw||raw.version!==1||!Array.isArray(raw.notifications))throw Error('Invalid feed');
+      const seen=new Set(),out=[];
+      for(const n of raw.notifications.slice(0,100)){
+        if(!n||typeof n.id!=='string'||!(/^[a-zA-Z0-9_-]{1,100}$/).test(n.id)||seen.has(n.id)||typeof n.title!=='string'||!n.title.trim()||typeof n.body!=='string'||typeof n.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(n.date)||!Number.isFinite(Date.parse(n.date+'T12:00:00Z')))continue;
+        seen.add(n.id);out.push({id:n.id,date:n.date,title:n.title.slice(0,160),body:n.body.slice(0,2000),action:n.action==='highlights'?'highlights':null});
+      }
+      return out.sort((a,b)=>b.date.localeCompare(a.date));
+    }
+    function saveNotificationReads(){try{localStorage.setItem('lumia_notification_reads',JSON.stringify([...notificationReads].slice(-500)));}catch(_){}}
+    function notificationUnread(){return notifications.filter(n=>!notificationReads.has(n.id)).length;}
+    function updateNotificationBadge(){const badge=document.getElementById('notification-count'),bell=document.getElementById('btn-header-notifications');if(!badge||!bell)return;const n=notificationUnread();badge.hidden=!n;badge.textContent=n>99?'99+':String(n);bell.setAttribute('aria-label','Notificações'+(n?' ('+n+' não lidas)':''));}
+    function paintNotifications(){
+      updateNotificationBadge();const list=document.getElementById('notification-list');if(!list||!notificationsOpen())return;
+      const focused=document.activeElement?.id,scroll=list.scrollTop;list.textContent='';
+      document.getElementById('notification-summary').textContent=notificationUnread()+' não lidas';
+      document.getElementById('notification-status').textContent=notificationOffline?'Sem atualização do servidor. Exibindo avisos disponíveis.':'';
+      if(!notifications.length){const empty=document.createElement('p');empty.textContent='Nenhuma notificação.';list.appendChild(empty);}
+      for(const n of notifications){
+        const b=document.createElement('button');b.type='button';b.id='notification-item-'+n.id;b.className='tv-focusable notification-card';b.dataset.unread=String(!notificationReads.has(n.id));
+        const top=document.createElement('div');top.className='notification-card-top';
+        const state=document.createElement('span');state.textContent=notificationReads.has(n.id)?'Lida':'● Nova';const date=document.createElement('time');date.dateTime=n.date;date.textContent=new Date(n.date+'T12:00:00Z').toLocaleDateString(currentLocale(),{timeZone:'UTC'});top.append(state,date);
+        const title=document.createElement('h3');title.textContent=n.title;const body=document.createElement('p');body.textContent=n.body;b.append(top,title,body);
+        if(n.action){const action=document.createElement('span');action.className='notification-link';action.textContent='Abrir ajustes →';b.appendChild(action);}
+        b.onclick=()=>{notificationReads.add(n.id);saveNotificationReads();if(n.action==='highlights'){closeNotifications(false);settingsSection=10;navigateTo('settings');selectSettingsSection(10);}else paintNotifications();};
+        list.appendChild(b);
+      }
+      list.scrollTop=scroll;const target=focused&&document.getElementById(focused);if(target&&target.closest('#notification-drawer'))setFocusedElement(target);
+    }
+    function markAllNotificationsRead(){for(const n of notifications)notificationReads.add(n.id);saveNotificationReads();paintNotifications();}
+    function openNotifications(){
+      if(notificationsOpen()||!document.getElementById('video-player-overlay').classList.contains('hidden')||!document.getElementById('web-portal-modal').classList.contains('hidden'))return;
+      notificationReturnFocus=document.activeElement;document.getElementById('lumia-notifications').hidden=false;document.getElementById('btn-header-notifications').setAttribute('aria-expanded','true');
+      for(const id of ['app-header','app-main','sports-ticker']){const el=document.getElementById(id);if(el)el.setAttribute('inert','');}
+      paintNotifications();setFocusedElement(document.querySelector('#notification-list .notification-card')||document.getElementById('notification-close'));refreshNotifications();
+    }
+    function closeNotifications(restore=true){
+      const el=document.getElementById('lumia-notifications');if(!el||el.hidden)return;el.hidden=true;document.getElementById('btn-header-notifications').setAttribute('aria-expanded','false');
+      for(const id of ['app-header','app-main','sports-ticker'])document.getElementById(id)?.removeAttribute('inert');
+      if(restore)setFocusedElement(notificationReturnFocus?.isConnected?notificationReturnFocus:document.getElementById('btn-header-notifications'));notificationReturnFocus=null;
+    }
+    async function refreshNotifications(){
+      if(notificationBusy||document.visibilityState==='hidden')return;notificationBusy=true;
+      const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),8000);
+      try{const res=await fetch('./notifications.json',{cache:'no-store',signal:ac.signal});if(!res.ok)throw Error('Unavailable');const data=await res.json();notifications=normalizeNotifications(data);notificationOffline=false;}
+      catch(_){notificationOffline=true;}finally{clearTimeout(timer);notificationBusy=false;paintNotifications();}
+    }
     window.addEventListener('DOMContentLoaded', async () => {
       await restoreImportedLists();
       const footer=document.getElementById('app-footer');if(typeof ResizeObserver==='function'&&footer){const observer=new ResizeObserver(updateDeviceFooterHeight);observer.observe(footer);}window.addEventListener('resize',updateDeviceFooterHeight);
@@ -3067,6 +3167,7 @@ function renderGeneralSettings(container) {
       refreshDeviceFooter();
       navigateTo('home');
       window.finishLumiaSplash();
+      updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
       sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);
