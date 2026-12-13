@@ -1026,21 +1026,22 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const old=pl?.items?.find(x=>x.url===url);
       const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
       if(old && pl.id.startsWith('cloud-') && /^http:/i.test(url)){
-        let stopped=false,engine=null;
+        let stopped=false,engine=null,renewed=false;
         const key='cloud-session:'+pl.id;
         const resolve=async()=>{
           let cached=playbackImports.get(key);
           if(!cached||Date.now()-cached.time>30*60000){
-            const promise=(async()=>{const response=await fetch('https://galaxstream-xc-proxy.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})});const data=await response.json();if(!response.ok||!data.session)throw Error(data.error||'Sessão da nuvem indisponível');return data.session;})();
+            const promise=(async()=>{const response=await fetch('https://galaxstream-xc-proxy.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.session)throw Error(data.error||'Sessão da nuvem indisponível (HTTP '+response.status+')');return data.session;})();
             cached={time:Date.now(),promise};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
           }
           const session=await cached.promise;
           const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url.trim()));
           const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
           const hint=streamFormatHint(url);const format=hint==='hls'?'m3u8':hint==='dash'?'mpd':hint==='ts'?'mpegts':hint==='file'?'mp4':hint;
-          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,onError);
+          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});
         };
-        resolve().catch(e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');});
+        const fail=e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');};
+        resolve().catch(fail);
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
       const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
@@ -1053,6 +1054,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
     }
+    async function liveProxyDiagnosis(url,fallback){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return fallback;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);try{const response=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(response.status===410)return 'Sessão expirada (HTTP 410)';if(!response.ok)return fallback;const data=await response.json();if(data.failure&&Date.now()-data.failure.at<120000&&typeof data.failure.message==='string')return data.failure.message;}finally{clearTimeout(timer);}}catch(_){}return fallback;}
     function attachResolvedStream(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
       // Xtream M3U Plus streams can use a plain HTTP origin.
@@ -1067,7 +1069,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',nativeHls:!!videoEl.canPlayType('application/vnd.apple.mpegurl')};
       const order=streamEngineOrder(hint,mode,live?tvPrefs.streamFormat:'auto',supported);
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
-      let reason='Sem resposta da transmissão';
+      let reason='Sem resposta da transmissão';let disposed=false,diagnosing=false;
       let playPending=false,awaitingGesture=false;
       const play=()=>{if(stopped||playPending||awaitingGesture||!videoEl.paused)return;const attempt=generation;try{const p=videoEl.play();if(p&&p.then){playPending=true;p.then(()=>{if(attempt===generation)playPending=false;},e=>{if(attempt!==generation||stopped)return;playPending=false;if(e.name==='NotAllowedError'){if(live){awaitingGesture=true;clearTimeout(timer);videoEl.dispatchEvent(new Event('galax-audio-blocked'));}else{videoEl.muted=true;try{const retry=videoEl.play();if(retry&&retry.catch)retry.catch(()=>{});}catch(_){}}}});}}catch(_){}};
       const clean=()=>{
@@ -1081,10 +1083,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       function failed(){reason='Erro de mídia '+(videoEl.error?videoEl.error.code:'desconhecido');advance();}
       function stopForStatus(status){if(![401,403,410,429].includes(Number(status)))return false;stopped=true;clean();if(onError)onError(Number(status)===410?'Sessão expirada (HTTP 410)':'Fornecedor retornou HTTP '+status);return true;}
       function advance(){
-        if(stopped)return;
+        if(stopped||diagnosing)return;
         clean();
         if(!videoEl.isConnected){stopped=true;return;}
-        if(index>=order.length){if(!live || round++>=1){stopped=true;if(onError)onError(insecure?'Servidor IPTV HTTP: tentativa HTTPS falhou; é necessário um servidor de transmissão HTTPS compatível.':reason);return;}index=0;}
+        if(index>=order.length){if(!live || round++>=1){stopped=true;if(live){diagnosing=true;liveProxyDiagnosis(url,reason).then(detail=>{if(!disposed&&videoEl.isConnected&&onError)onError(detail);});}else if(onError)onError(reason);return;}index=0;}
         const token=generation;
         timer=setTimeout(()=>{if(!stopped&&token===generation)start();},round?1200:100);
       }
@@ -1117,7 +1119,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       }
       if(!order.length){if(onError)onError('Formato não suportado por este aparelho');return null;}
       start();
-      return {destroy(){if(!stopped){stopped=true;clean();}}};
+      return {destroy(){disposed=true;if(!stopped){stopped=true;clean();}}};
     }
 
     // =========================================================================
@@ -1259,6 +1261,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // -------------------------------------------------------------------------
     function renderLiveTvEpgScreen(container) {
       const pl = getActivePlaylist();
+      if(miniHls){miniHls.destroy();miniHls=null;}
       const allChannels = (pl?.items || []).filter(i => i.type === 'canais');
       allChannels.forEach(i=>{i.recent=!!historyEntry(i).at;});
       const channels = allChannels.filter(isVisibleCategory);
@@ -1403,6 +1406,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 onclick="openFullscreenPlayer(window._liveQueue, ${activeIndex})"
                 class="live-preview tv-focusable relative rounded-xl overflow-hidden bg-slate-950 border-2 border-white/25 shadow-2xl">
                 <video id="epg-mini-player" class="w-full h-full object-cover" ${isMiniMuted ? 'muted' : ''} playsinline></video>
+                <button id="mini-retry-channel" type="button" onclick="event.stopPropagation();renderLiveTvEpgScreen(document.getElementById('app-main'))" class="tv-focusable hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 px-3 py-2 rounded-xl bg-white text-slate-950 font-bold text-xs">↻ Tentar novamente</button>
                 <button id="mini-start-audio" type="button" onclick="event.stopPropagation();startLiveWithAudio('epg-mini-player')" class="tv-focusable hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 px-3 py-2 rounded-xl bg-white text-slate-950 font-bold text-xs whitespace-nowrap">▶ ${tr('Reproduzir com som')}</button>
 
                 <!-- Status de Carregamento do Mini-Player -->
@@ -1486,7 +1490,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const miniVideo = document.getElementById('epg-mini-player');
       const statusLabel = document.getElementById('mini-status-label');
       if(miniVideo){miniVideo.muted=isMiniMuted;miniVideo.volume=1;bindLiveAudioPrompt(miniVideo,'mini-start-audio',statusLabel);miniVideo.addEventListener('playing',()=>{if(getActivePlaylist()?.id===pl?.id&&miniVideo.isConnected)recordPlayback(currentChannel,miniVideo);},{once:true});miniVideo.addEventListener('volumechange',()=>{isMiniMuted=miniVideo.muted;const btn=document.getElementById('btn-mini-mute');if(btn)btn.textContent=miniVideo.muted?'🔇 Som':'🔊 Som';});}
-      miniHls = attachStreamToVideo(
+      let cancelled=false,liveEngine=null;const startTimer=setTimeout(()=>{if(cancelled||!miniVideo?.isConnected)return;liveEngine=attachStreamToVideo(
         miniVideo,
         currentChannel.url,
         () => {
@@ -1494,8 +1498,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         },
         (reason) => {
           if (statusLabel) statusLabel.textContent = reason || 'Stream Indisponível';
+          document.getElementById('mini-retry-channel')?.classList.remove('hidden');
         }
-      );
+      );},350);miniHls={destroy(){cancelled=true;clearTimeout(startTimer);if(liveEngine)liveEngine.destroy();}};
     }
 
     function bindLiveAudioPrompt(video,buttonId,status){const prompt=document.getElementById(buttonId);video.onplaying=()=>{if(prompt)prompt.classList.add('hidden');if(status)status.textContent='AO VIVO';};video.onpause=null;video.onvolumechange=null;video._audioPrompt=prompt;video._audioStatus=status;video._audioBlocked=()=>{if(!video.isConnected)return;prompt?.classList.remove('hidden');if(status)status.textContent=tr('Toque para reproduzir com som');};video.addEventListener('galax-audio-blocked',video._audioBlocked);}
