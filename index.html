@@ -1049,7 +1049,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
-      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/HTTP (401|403|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
+      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
       const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
       if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
@@ -1058,6 +1058,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     async function liveProxyObservedFormat(url){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return null;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),2500);try{const res=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(!res.ok)return null;const data=await res.json();return data.media?.format||null;}finally{clearTimeout(timer);}}catch(_){return null;}}
     function liveBufferedSeconds(ranges,time){if(!ranges)return 0;for(let i=0;i<ranges.length;i++){const start=ranges.start(i),end=ranges.end(i);if(time>=start-0.25&&time<end)return Math.max(0,end-Math.max(time,start));}return 0;}
     function liveBufferProfile(value){return value==='fast'?{seconds:0,max:20,stash:384,timeout:18000}:value==='large'?{seconds:8,max:45,stash:1536,timeout:40000}:{seconds:4,max:30,stash:768,timeout:30000};}
+    function isAuthorizedProxyMedia(u){return u.origin==='https://galaxstream-xc-proxy.onrender.com'&&/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname);}
+    function openCurrentChannelVlc(){const v=document.getElementById('epg-mini-player');if(!/Android/i.test(navigator.userAgent)){showToast('A abertura externa do VLC está disponível no Android.','info');return;}let u;try{u=new URL(v?._authorizedMediaUrl||'');if(!isAuthorizedProxyMedia(u))throw Error();}catch(_){showToast('Aguarde a autorização do canal ou renove a lista.','error');return;}u.search='';u.hash='';const fallback=encodeURIComponent('https://play.google.com/store/apps/details?id=org.videolan.vlc');if(miniHls){miniHls.destroy();miniHls=null;}const status=document.getElementById('mini-status-label');if(status)status.textContent='Reprodução externa VLC';document.getElementById('mini-retry-channel')?.classList.remove('hidden');location.href='intent://'+u.host+u.pathname+'#Intent;scheme=https;action=android.intent.action.VIEW;type=video/*;package=org.videolan.vlc;S.browser_fallback_url='+fallback+';end';}
     function attachResolvedStream(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
       // Xtream M3U Plus streams can use a plain HTTP origin.
@@ -1068,10 +1070,13 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       url=source.href;
       const live=videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais';
       const mode=live?tvPrefs.livePlayer:tvPrefs.vodPlayer;
+      const compatibility=live&&mode==='ffmpeg';
+      if(live&&isAuthorizedProxyMedia(source))videoEl._authorizedMediaUrl=source.href;
+      if(compatibility){if(!isAuthorizedProxyMedia(source)){onError?.('FFmpeg: use uma lista autorizada pelo proxy.');return null;}source.searchParams.set('compat','1');source.searchParams.set('format','mpegts');url=source.href;}
       const profile=liveBufferProfile(live?tvPrefs.liveBuffer:'fast');
       const hint=streamFormatHint(url),hintFlv=hint==='flv';
       const supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',nativeHls:!!videoEl.canPlayType('application/vnd.apple.mpegurl')};
-      let order=streamEngineOrder(hint,mode,live?tvPrefs.streamFormat:'auto',supported);let activeFlv=hintFlv;
+      let order=compatibility?(supported.ts?['ts']:[]):streamEngineOrder(hint,mode,live?tvPrefs.streamFormat:'auto',supported);let activeFlv=hintFlv;
       if(live&&mode!=='native'&&hint!=='file'&&hint!=='dash'&&!supported.nativeHls)order=[...order.filter(x=>x!=='native'),...order.filter(x=>x==='native')];
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
       let reason='Sem resposta da transmissão';let disposed=false,diagnosing=false,bufferTimer=null,bufferStartedAt=0,bufferReleased=false,engineKind='',engineFailure='',formatAdjusted=false;
@@ -1091,9 +1096,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         if(stopped||diagnosing)return;
         clean();
         if(!videoEl.isConnected){stopped=true;return;}
-        if(index>=order.length){if(!live || round++>=1){stopped=true;if(live){diagnosing=true;liveProxyDiagnosis(url,engineFailure||reason).then(detail=>{if(!disposed&&videoEl.isConnected&&onError)onError(detail);});}else if(onError)onError(reason);return;}index=0;}
+        if(index>=order.length){if(compatibility||!live || round++>=1){stopped=true;if(live){diagnosing=true;liveProxyDiagnosis(url,engineFailure||reason).then(detail=>{if(!disposed&&videoEl.isConnected&&onError)onError(detail);});}else if(onError)onError(reason);return;}index=0;}
         const token=generation;
-        if(live&&mode!=='native'&&!formatAdjusted&&index>0){formatAdjusted=true;liveProxyObservedFormat(url).then(actual=>{if(stopped||token!==generation)return;if(actual==='flv')activeFlv=true;else if(actual==='mpegts')activeFlv=false;const kind=actual==='m3u8'?'hls':actual==='mpegts'||actual==='flv'?'ts':actual==='mpd'?'dash':actual==='mp4'||actual==='mkv'?'native':null;if(kind&&(kind==='native'||supported[kind])&&kind!==engineKind){const remaining=order.slice(index).filter(x=>x!==kind);order=[...order.slice(0,index),kind,...remaining];}timer=setTimeout(()=>{if(!stopped&&token===generation)start();},350);});return;}
+        if(live&&!compatibility&&mode!=='native'&&!formatAdjusted&&index>0){formatAdjusted=true;liveProxyObservedFormat(url).then(actual=>{if(stopped||token!==generation)return;if(actual==='flv')activeFlv=true;else if(actual==='mpegts')activeFlv=false;const kind=actual==='m3u8'?'hls':actual==='mpegts'||actual==='flv'?'ts':actual==='mpd'?'dash':actual==='mp4'||actual==='mkv'?'native':null;if(kind&&(kind==='native'||supported[kind])&&kind!==engineKind){const remaining=order.slice(index).filter(x=>x!==kind);order=[...order.slice(0,index),kind,...remaining];}timer=setTimeout(()=>{if(!stopped&&token===generation)start();},350);});return;}
         timer=setTimeout(()=>{if(!stopped&&token===generation)start();},round?1200:100);
       }
       function start(){
@@ -1103,7 +1108,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         ready=false;lastTime=-1;stalled=0;recovery=0;playPending=false;awaitingGesture=false;bufferReleased=!live||!profile.seconds;bufferStartedAt=Date.now();
         const valid=()=>!stopped&&generation===token;
         videoEl.addEventListener('playing',playing);videoEl.addEventListener('loadeddata',loaded);videoEl.addEventListener('error',failed);
-        timer=setTimeout(()=>{if(valid()&&!ready){reason=live?'Tempo excedido ao carregar a transmissão ao vivo':reason;advance();}},live?profile.timeout:18000);
+        timer=setTimeout(()=>{if(valid()&&!ready){reason=live?'Tempo excedido ao carregar a transmissão ao vivo':reason;advance();}},compatibility?45000:live?profile.timeout:18000);
         if(live&&profile.seconds){videoEl.preload='auto';bufferTimer=setInterval(()=>{if(valid()&&!ready)play();},400);}
         if(live)watchdog=setInterval(()=>{if(!valid()||!ready||videoEl.paused)return;const t=videoEl.currentTime;if(Math.abs(t-lastTime)<0.05)stalled++;else stalled=0;lastTime=t;if(stalled>=4)advance();},4000);
         try{
@@ -1120,7 +1125,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             p.attachMedia(videoEl);
           }else if(kind==='ts'){
             const p=mpegts.createPlayer({type:activeFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:live?profile.stash:384,liveBufferLatencyChasing:live&&!profile.seconds,autoCleanupSourceBuffer:true,autoCleanupMaxBackwardDuration:45,autoCleanupMinBackwardDuration:15});
-            engine=p;p.on(mpegts.Events.ERROR,(type,detail,info)=>{if(valid()){if(stopForStatus(info?.code||info?.status))return;reason='MPEG-TS: '+String(detail||type||'erro');engineFailure=reason;advance();}});p.attachMediaElement(videoEl);p.load();play();
+            engine=p;p.on(mpegts.Events.ERROR,(type,detail,info)=>{if(valid()){if(stopForStatus(info?.code||info?.status))return;if(compatibility){reason='FFmpeg: '+String(detail||type||'erro');engineFailure=reason;}else reason='MPEG-TS: '+String(detail||type||'erro');engineFailure=reason;advance();}});p.attachMediaElement(videoEl);p.load();play();
           }else{videoEl.src=url;videoEl.load();play();}
         }catch(_){if(valid())advance();}
       }
@@ -1404,6 +1409,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                     class="tv-focusable px-3.5 py-1.5 rounded-xl bg-purple-600/85 hover:bg-purple-500 border border-white/30 text-xs font-extrabold text-white">
                     ⛶ Tela Cheia
                   </button>
+                  <button type="button" onclick="openCurrentChannelVlc()" class="tv-focusable px-2.5 py-1.5 rounded-xl bg-orange-700/80 border border-white/25 text-xs font-extrabold text-white">VLC</button>
                 </div>
               </div>
 
@@ -2161,6 +2167,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     Object.assign(settingText,{"Chave (15 finais):":["Chave (15 finais):","Key (last 15):","Clave (últimos 15):","Clé (15 derniers) :","Chiave (ultimi 15):","Schlüssel (letzte 15):","المفتاح (آخر 15):"]});
     Object.assign(settingText,{"Reproduzir com som":["Reproduzir com som","Play with sound","Reproducir con sonido","Lire avec le son","Riproduci con audio","Mit Ton abspielen","تشغيل مع الصوت"],"Toque para reproduzir com som":["Toque para reproduzir com som","Tap to play with sound","Toca para reproducir con sonido","Touchez pour lire avec le son","Tocca per riprodurre con audio","Zum Abspielen mit Ton tippen","اضغط للتشغيل مع الصوت"]});
     Object.assign(settingText,{"Carregando buffer":["A carregar buffer","Buffering","Cargando búfer","Mise en mémoire tampon","Caricamento buffer","Puffer wird geladen","جارٍ التخزين المؤقت"],"Buffer dos canais ao vivo (memória temporária):":["Buffer dos canais em direto (memória temporária):","Live channel buffer (temporary memory):","Búfer de canales en directo (memoria temporal):","Tampon des chaînes en direct (mémoire temporaire) :","Buffer canali in diretta (memoria temporanea):","Live-Sender-Puffer (temporärer Speicher):","ذاكرة القنوات المباشرة المؤقتة:"],"Rápido (sem espera adicional)":["Rápido (sem espera adicional)","Fast (no extra wait)","Rápido (sin espera adicional)","Rapide (sans attente supplémentaire)","Rapido (nessuna attesa aggiuntiva)","Schnell (keine zusätzliche Wartezeit)","سريع (دون انتظار إضافي)"],"Estável (4 segundos)":["Estável (4 segundos)","Stable (4 seconds)","Estable (4 segundos)","Stable (4 secondes)","Stabile (4 secondi)","Stabil (4 Sekunden)","مستقر (4 ثوانٍ)"],"Ampliado (8 segundos)":["Ampliado (8 segundos)","Extended (8 seconds)","Ampliado (8 segundos)","Étendu (8 secondes)","Esteso (8 secondi)","Erweitert (8 Sekunden)","موسع (8 ثوانٍ)"]});
+    Object.assign(settingText,{"FFmpeg (experimental)":["FFmpeg (experimental)","FFmpeg (experimental)","FFmpeg (experimental)","FFmpeg (expérimental)","FFmpeg (sperimentale)","FFmpeg (experimentell)","FFmpeg (تجريبي)"],"FFmpeg: apenas TS/FLV pelo proxy, uma conversão simultânea, sessões de até 15 minutos. VLC: botão nos canais, requer o aplicativo instalado no Android.":["FFmpeg: apenas TS/FLV pelo proxy, uma conversão em simultâneo, sessões até 15 minutos. VLC: botão nos canais, requer a aplicação instalada no Android.","FFmpeg: proxy TS/FLV only, one conversion at a time, sessions up to 15 minutes. VLC: channel button, requires the Android app.","FFmpeg: solo TS/FLV por proxy, una conversión simultánea, sesiones de hasta 15 minutos. VLC: botón en canales, requiere la aplicación Android.","FFmpeg : TS/FLV via proxy uniquement, une conversion simultanée, sessions de 15 minutes maximum. VLC : bouton des chaînes, application Android requise.","FFmpeg: solo TS/FLV via proxy, una conversione alla volta, sessioni fino a 15 minuti. VLC: pulsante nei canali, richiede l’app Android.","FFmpeg: nur TS/FLV über Proxy, eine Konvertierung gleichzeitig, bis zu 15 Minuten. VLC: Senderschaltfläche, Android-App erforderlich.","FFmpeg: ‏TS/FLV فقط عبر الوكيل، تحويل واحد في المرة، حتى 15 دقيقة. VLC: زر القنوات، يتطلب تطبيق أندرويد."]});
     function tr(value){const lang=['pt-PT','en','es','fr','it','de','ar'].indexOf(currentLocale());return lang<0?value:(Object.prototype.hasOwnProperty.call(settingText,value)?settingText[value][lang]:value);}
     function localizeGeneral(root){const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);for(let n=walker.nextNode();n;n=walker.nextNode()){const s=n.nodeValue.trim();if(s&&Object.prototype.hasOwnProperty.call(settingText,s))n.nodeValue=n.nodeValue.replace(s,tr(s));}for(const el of root.querySelectorAll('[placeholder]'))el.placeholder=tr(el.placeholder);}
     function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
@@ -2229,7 +2236,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
       else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
       else if(settingsSection===14){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
-      else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');note('Buffer dos canais ao vivo (memória temporária):');option('Rápido (sem espera adicional)','liveBuffer','fast');option('Estável (4 segundos)','liveBuffer','stable');option('Ampliado (8 segundos)','liveBuffer','large');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
+      else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');option('FFmpeg (experimental)','livePlayer','ffmpeg');note('FFmpeg: apenas TS/FLV pelo proxy, uma conversão simultânea, sessões de até 15 minutos. VLC: botão nos canais, requer o aplicativo instalado no Android.');note('Buffer dos canais ao vivo (memória temporária):');option('Rápido (sem espera adicional)','liveBuffer','fast');option('Estável (4 segundos)','liveBuffer','stable');option('Ampliado (8 segundos)','liveBuffer','large');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
       else if(settingsSection===4){
         const pl=getActivePlaylist();
         const id=String(pl && pl.id || '');
