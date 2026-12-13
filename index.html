@@ -353,6 +353,10 @@
     .settings-flow-options { padding-top:.1rem; }
     .settings-flow-note { margin:.8rem .15rem; font-size:.8rem; color:#bbd6e8; line-height:1.45; }
     @media(max-width:700px){ .settings-layout{padding:.5rem .35rem;} .settings-header{padding:.2rem 0 .6rem;} .settings-header h1{font-size:1.65rem;} .settings-columns{grid-template-columns:minmax(0,43%) minmax(0,1fr);gap:.4rem;} .settings-nav-item,.settings-choice{font-size:.75rem;padding:.55rem .4rem;min-height:2.4rem;} .settings-info-group h2{font-size:1rem;} .settings-info-row{grid-template-columns:minmax(0,1fr);gap:.1rem;font-size:.75rem;padding:.3rem 0;} .settings-info-row dd{text-align:start;} }
+    .highlight-vod-card{display:flex;align-items:center;gap:.55rem;text-align:start;min-width:12rem;max-width:16rem;color:white;font-weight:700;font-size:.8rem;overflow:hidden;}
+    .highlight-vod-card img{height:2.75rem;width:1.85rem;object-fit:cover;flex-shrink:0;border-radius:.25rem;}
+    .highlight-vod-card span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    #highlight-title{white-space:normal;min-width:0;}
   </style>
 </head>
 <body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
@@ -428,8 +432,8 @@
   <!-- Atualizações esportivas globais -->
   <section id="sports-ticker" class="relative z-30 w-full px-5 md:px-12 py-2 shrink-0">
     <div class="flex items-center justify-between gap-3 mb-1.5">
-      <div class="flex items-center gap-2 min-w-0"><span class="text-base">⚽</span><h2 class="text-xs sm:text-sm font-black text-white whitespace-nowrap">Futebol • Jogos e horários</h2><span id="sports-feed-status" class="text-[9px] text-purple-200/75 truncate">Carregando calendário…</span></div>
-      <button onclick="refreshSportsTicker(true)" class="tv-focusable text-[10px] font-bold text-purple-100 border border-white/20 rounded-lg px-2 py-1 shrink-0">↻ Atualizar</button>
+      <div class="flex items-center gap-2 min-w-0"><span id="highlight-icon" class="text-base">⚽</span><h2 id="highlight-title" class="text-xs sm:text-sm font-black text-white whitespace-nowrap">Futebol • Jogos e horários</h2><span id="sports-feed-status" class="text-[9px] text-purple-200/75 truncate">Carregando calendário…</span></div>
+      <button id="highlight-refresh" onclick="refreshHomeHighlights()" class="tv-focusable text-[10px] font-bold text-purple-100 border border-white/20 rounded-lg px-2 py-1 shrink-0">↻ Atualizar</button>
     </div>
     <div id="sports-match-list" class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5" aria-live="polite"><div class="sports-match text-[10px] text-white/70">Buscando partidas…</div></div>
   </section>
@@ -808,6 +812,13 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // 2. PARSER M3U/M3U8 COMPLETO + CARREGAMENTO COM MÚLTIPLOS PROXIES CORS
     // =========================================================================
     function m3uTitleSeparator(line){let quoted=false;for(let i=0;i<line.length;i++){if(line[i]==='"')quoted=!quoted;else if(line[i]===','&&!quoted)return i;}return -1;}
+    function catalogAddedTimestamp(value){
+      if(value==null||value==='')return 0;
+      const raw=String(value).trim();if(!raw)return 0;
+      const n=/^\d{10,13}$/.test(raw)?Number(raw)*(raw.length===10?1000:1):/^\d{4}-\d{2}-\d{2}/.test(raw)?Date.parse(raw):0;
+      return Number.isFinite(n)&&n>0&&n<=Date.now()+86400000?n:0;
+    }
+    function catalogAddedFromMeta(line){const m=line.match(/(?:^|\s)(?:added|added-at|added_at|date-added|tvg-added)="([^"]*)"/i);return catalogAddedTimestamp(m?.[1]);}
     function parseM3UText(rawText) {
       if (!rawText || typeof rawText !== 'string') return [];
       const lines = rawText.split(/\r?\n/);
@@ -846,7 +857,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             logo: logoMatch && logoMatch[1]
               ? logoMatch[1]
               : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
-            tvgId: idMatch?.[1] || '', epg: []
+            addedAt:catalogAddedFromMeta(line), tvgId: idMatch?.[1] || '', epg: []
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
@@ -901,7 +912,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
             year: '', rating: '', seasons: 1, recent: false,
             favorite: false, continueWatching: false,
             logo: logoMatch && logoMatch[1] ? logoMatch[1] : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
-            tvgId: idMatch?.[1] || '', epg: []
+            addedAt:catalogAddedFromMeta(line), tvgId: idMatch?.[1] || '', epg: []
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
@@ -1348,7 +1359,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const main = document.getElementById('app-main');
       main.innerHTML = '';
 
-      if (screen === 'home') renderHomeScreen(main);
+      if (screen === 'home') {renderHomeScreen(main);renderHomeHighlights();}
       else if (screen === 'lists') renderListsScreen(main);
       else if (screen === 'add-playlist') renderAddPlaylistScreen(main);
       else if (screen === 'catalog') {
@@ -1735,6 +1746,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // -------------------------------------------------------------------------
     // TELA 3 & 4: FILMES & SÉRIES (VOD)
     // -------------------------------------------------------------------------
+    function recentCatalogItems(items){const dated=items.filter(i=>Number(i.addedAt)>0);return dated.length?dated.slice().sort((a,b)=>Number(b.addedAt)-Number(a.addedAt)):items.slice();}
     function renderVodGridScreen(container, type) {
       const isMovies = type === 'filmes';
       const pl = getActivePlaylist();
@@ -1773,7 +1785,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         filtered = filtered.filter(i => i.name.toLowerCase().includes(vodSearchQuery.toLowerCase()));
       }
 
-      filtered = [...filtered].sort((a, b) => {
+      filtered = selectedCategory==='Adicionado recentemente'?recentCatalogItems(filtered):[...filtered].sort((a, b) => {
         const favoriteOrder = Number(!!b.favorite) - Number(!!a.favorite);
         if (favoriteOrder) return favoriteOrder;
         if (vodSortOrder === 'az') return a.name.localeCompare(b.name);
@@ -1836,6 +1848,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 let count = baseList.length;
                 if (cat.id === 'Continue assistindo') count = baseList.filter(i => i.continueWatching).length;
                 else if (cat.id === 'Favoritos') count = baseList.filter(i => i.favorite).length;
+                else if (cat.id === 'Adicionado recentemente') count=recentCatalogItems(baseList).length;
                 else if (cat.id !== 'Todos' && cat.id !== 'Adicionado recentemente') {
                   const custom=customCollection(cat.id);
                   count = baseList.filter(i => custom?custom.groups.includes(categoryKey(i)):
@@ -2399,17 +2412,21 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const keys=Object.keys(playbackHistory);if(keys.length>1500){keys.sort((a,b)=>playbackHistory[a].at-playbackHistory[b].at).slice(0,keys.length-1500).forEach(k=>delete playbackHistory[k]);}
       try{localStorage.setItem('galax_history',JSON.stringify(playbackHistory));}catch(_){}
     }
+    function homeHighlightMode(){const mode=tvPrefs.homeHighlight;return ['football','upcoming','movies','series','off'].includes(mode)?mode:tvPrefs.sports===false?'off':'upcoming';}
+    function isSportsHighlight(){return ['football','upcoming'].includes(homeHighlightMode());}
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
-      appState.showMatches = tvPrefs.sports;
+      appState.showMatches = isSportsHighlight();
       const ticker = document.getElementById('sports-ticker');
-      if(ticker) ticker.style.display = tvPrefs.sports && currentScreen==='home' ? '' : 'none';
+      if(ticker) ticker.style.display = homeHighlightMode()!=='off' && currentScreen==='home' ? '' : 'none';
       document.documentElement.lang=currentLocale();
-      document.documentElement.dir = (currentLocale()==='ar'||tvPrefs.rtl) ? 'rtl' : 'ltr';
+      document.documentElement.dir = currentLocale()==='ar' ? 'rtl' : 'ltr';
       const footerLabels={ 'footer-status-label':'Status:', 'footer-key-label':'Chave do dispositivo:', 'footer-mac-label':'Endereço MAC:' };for(const [id,label] of Object.entries(footerLabels)){const el=document.getElementById(id);if(el)el.textContent=tr(label);}updateDeviceFooterHeight();
     }
     function setTvPref(key,value) {
       tvPrefs[key]=value;
+      if(key==='homeHighlight')tvPrefs.sports=['football','upcoming'].includes(value);
+      if(key==='sports')tvPrefs.homeHighlight=value?'upcoming':'off';
       try { localStorage.setItem('galax_preferences',JSON.stringify(tvPrefs)); } catch (_) {}
       applyTvPrefs();
       renderSettingsScreen(document.getElementById('app-main'));
@@ -2464,20 +2481,38 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       for(const [value,label] of options){const b=document.createElement('button');b.type='button';b.id='settings-flow-'+value;b.className='tv-focusable settings-choice';b.setAttribute('aria-pressed',String(selected===value));b.textContent=label;b.onclick=()=>{setTvPref('streamFormat',value);const next=document.getElementById(b.id);if(next)setFocusedElement(next);showToast(tr('Preferência de fluxo salva'));};group.appendChild(b);}
       const note=document.createElement('p');note.className='settings-flow-note';note.textContent=tr('Preferência de mecanismo para canais ao vivo. Não converte o formato fornecido pelo servidor.');panel.appendChild(note);
     }
+    Object.assign(settingText,{
+      'Central do futebol':['Central de futebol','Football centre','Centro de fútbol','Centre du football','Centro calcio','Fußballzentrale','مركز كرة القدم'],
+      'Próximos jogos':['Próximos jogos','Upcoming matches','Próximos partidos','Prochains matchs','Prossime partite','Kommende Spiele','المباريات القادمة'],
+      'Filmes adicionados recentemente':['Filmes adicionados recentemente','Recently added movies','Películas añadidas recientemente','Films ajoutés récemment','Film aggiunti di recente','Kürzlich hinzugefügte Filme','أفلام مضافة حديثًا'],
+      'Séries adicionadas recentemente':['Séries adicionadas recentemente','Recently added series','Series añadidas recientemente','Séries ajoutées récemment','Serie aggiunte di recente','Kürzlich hinzugefügte Serien','مسلسلات مضافة حديثًا'],
+      'Desativar':['Desativar','Disable','Desactivar','Désactiver','Disattiva','Deaktivieren','تعطيل'],
+      'Nenhuma data de inclusão disponível na lista ativa.':['Sem data de inclusão na lista ativa.','No added dates available in the active list.','Sin fechas de incorporación en la lista activa.','Aucune date d’ajout dans la liste active.','Nessuna data di aggiunta nella lista attiva.','Keine Hinzufügedaten in der aktiven Liste.','لا توجد تواريخ إضافة في القائمة النشطة.'],
+      'Títulos da lista ativa':['Títulos da lista ativa','Titles from the active list','Títulos de la lista activa','Titres de la liste active','Titoli della lista attiva','Titel aus der aktiven Liste','عناوين من القائمة النشطة'],
+      'Nenhum título disponível.':['Nenhum título disponível.','No titles available.','No hay títulos disponibles.','Aucun titre disponible.','Nessun titolo disponibile.','Keine Titel verfügbar.','لا توجد عناوين متاحة.'],
+      'Destaque salvo':['Destaque guardado','Highlight saved','Destacado guardado','Préférence enregistrée','Preferenza salvata','Hervorhebung gespeichert','تم حفظ الاختيار'],
+      'Atualizar':['Atualizar','Refresh','Actualizar','Actualiser','Aggiorna','Aktualisieren','تحديث']
+    });
+    const homeHighlightChoices=[['football','Central do futebol'],['upcoming','Próximos jogos'],['movies','Filmes adicionados recentemente'],['series','Séries adicionadas recentemente'],['off','Desativar']];
+    function renderHighlightSettings(panel){
+      const group=document.createElement('div');group.className='settings-flow-options';group.setAttribute('role','group');group.setAttribute('aria-label',localizedSettings()[10]);panel.appendChild(group);
+      for(const [value,label] of homeHighlightChoices){const b=document.createElement('button');b.type='button';b.id='settings-highlight-'+value;b.className='tv-focusable settings-choice';b.setAttribute('aria-pressed',String(homeHighlightMode()===value));b.textContent=tr(label);b.onclick=()=>{setTvPref('homeHighlight',value);const next=document.getElementById(b.id);if(next)setFocusedElement(next);showToast(tr('Destaque salvo'));};group.appendChild(b);}
+    }
     function renderSettingsScreen(container) {
       container.innerHTML='<div class="settings-layout relative w-full h-full min-h-0 flex flex-col"><div class="festive-snow absolute inset-0 z-0" aria-hidden="true"></div><div class="festive-lights absolute inset-x-0 top-0 z-0" aria-hidden="true"></div><header class="settings-header relative z-10 flex items-center gap-3"><button onclick="navigateTo(\'home\')" class="tv-focusable settings-back" aria-label="Voltar">←</button><h1 class="font-black">Ajustes</h1></header><div class="settings-columns relative z-10"><aside id="settings-nav" class="settings-nav" data-tv-scroll></aside><section id="settings-panel" class="settings-panel" data-tv-scroll></section></div></div>';
       const nav=document.getElementById('settings-nav'), panel=document.getElementById('settings-panel');
       container.querySelector('h1').textContent=languageTitles[currentLocale()];
-      localizedSettings().forEach((label,index)=>{const b=document.createElement('button');b.id='settings-nav-'+index;b.className='tv-focusable settings-nav-item';b.setAttribute('aria-current',String(index===settingsSection));b.textContent=tr(label);b.onclick=()=>selectSettingsSection(index);nav.appendChild(b);});
+      if(settingsSection===14)settingsSection=0;
+      localizedSettings().forEach((label,index)=>{if(index===14)return;const b=document.createElement('button');b.id='settings-nav-'+index;b.className='tv-focusable settings-nav-item';b.setAttribute('aria-current',String(index===settingsSection));b.textContent=tr(label);b.onclick=()=>selectSettingsSection(index);nav.appendChild(b);});
       const active=document.getElementById('settings-nav-'+settingsSection); if(active) nav.scrollTop=Math.max(0,active.offsetTop-nav.offsetTop-60);
       if(settingsSection===0){renderGeneralOverview(panel);return;}
       if(settingsSection===3){renderStreamFormatSettings(panel);return;}
+      if(settingsSection===10){renderHighlightSettings(panel);return;}
       const heading=document.createElement('h2');heading.className='text-xl font-black mb-4';heading.textContent=localizedSettings()[settingsSection];panel.appendChild(heading);
       const note=(str)=>{const p=document.createElement('p');p.className='text-sm text-purple-100 mb-4';p.textContent=tr(str);panel.appendChild(p);};
       const option=(label,key,value)=>{const b=document.createElement('button');b.className='tv-focusable block w-full text-left px-4 py-3 mb-2 rounded-xl border border-white/25 '+(tvPrefs[key]===value?'bg-white text-slate-950':'bg-white/10');b.textContent=tr(label);b.onclick=()=>setTvPref(key,value);panel.appendChild(b);};
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
-      else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
-      else if(settingsSection===14){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
+      
       else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');option('FFmpeg (experimental)','livePlayer','ffmpeg');note('FFmpeg: apenas TS/FLV pelo proxy, uma conversão simultânea, sessões de até 15 minutos. VLC: botão nos canais, requer o aplicativo instalado no Android.');note('Buffer dos canais ao vivo (memória temporária):');option('Rápido (sem espera adicional)','liveBuffer','fast');option('Estável (4 segundos)','liveBuffer','stable');option('Ampliado (8 segundos)','liveBuffer','large');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
       else if(settingsSection===4){
         const pl=getActivePlaylist();
@@ -2576,7 +2611,7 @@ function renderGeneralSettings(container) {
             <button
               data-default-focus="true"
               tabindex="0"
-              onclick="setTvPref('sports', !tvPrefs.sports)"
+              onclick="setTvPref('sports', !isSportsHighlight())"
               class="tv-focusable w-full p-4 rounded-2xl bg-slate-950/80 border-2 border-white/20 flex items-center justify-between text-left">
               <div>
                 <div class="text-base font-extrabold text-white">Exibir "Próximos jogos" na página inicial</div>
@@ -2856,7 +2891,8 @@ function renderGeneralSettings(container) {
       const playerOpen = !document.getElementById('video-player-overlay').classList.contains('hidden');
       const modalOpen = !document.getElementById('web-portal-modal').classList.contains('hidden');
       const root = playerOpen ? document.getElementById('video-player-overlay') : modalOpen ? document.getElementById('web-portal-modal') : document.getElementById('app-main');
-      return Array.from(root.querySelectorAll('.tv-focusable, button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'))
+      const nodes=Array.from(root.querySelectorAll('.tv-focusable, button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'));if(!playerOpen&&!modalOpen&&currentScreen==='home'&&homeHighlightMode()!=='off')nodes.push(...document.querySelectorAll('#sports-ticker .tv-focusable'));
+      return nodes
         .filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.hidden'); });
     }
 
@@ -2970,10 +3006,30 @@ function renderGeneralSettings(container) {
       const date = new Date(event.date);
       return Number.isNaN(date.getTime()) ? 'Horário a confirmar' : date.toLocaleString(currentLocale(),{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
     }
+    function renderHomeHighlights(){
+      const mode=homeHighlightMode(),title=document.getElementById('highlight-title'),icon=document.getElementById('highlight-icon'),list=document.getElementById('sports-match-list'),status=document.getElementById('sports-feed-status'),refresh=document.getElementById('highlight-refresh');
+      if(!title||!list||currentScreen!=='home'||mode==='off')return;
+      title.textContent=tr(homeHighlightChoices.find(x=>x[0]===mode)[1]);icon.textContent=mode==='movies'?'🎬':mode==='series'?'▣':'⚽';refresh.textContent='↻ '+tr('Atualizar');
+      if(isSportsHighlight()){status.textContent='';list.textContent='';if(sportsLastMatches.length)drawSportsHighlights(sportsLastMatches);refreshSportsTicker();return;}
+      const type=mode==='movies'?'filmes':'series',all=(getActivePlaylist()?.items||[]).filter(i=>i.type===type&&isVisibleCategory(i)),dated=all.some(i=>Number(i.addedAt)>0),items=recentCatalogItems(all).slice(0,12);
+      list.textContent='';status.textContent=dated?'':tr('Nenhuma data de inclusão disponível na lista ativa.');
+      if(!dated)title.textContent=tr('Títulos da lista ativa')+' • '+(mode==='movies'?tr('Filmes'):tr('Séries'));
+      if(!items.length){const empty=document.createElement('div');empty.className='sports-match';empty.textContent=tr('Nenhum título disponível.');list.appendChild(empty);return;}
+      for(const item of items){const b=document.createElement('button');b.type='button';b.className='tv-focusable sports-match highlight-vod-card';const text=document.createElement('span');text.textContent=item.name;const art=safeArtwork(item.logo);if(art){const img=document.createElement('img');img.src=item.logo;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();b.appendChild(img);}b.appendChild(text);b.onclick=()=>{if(!isVisibleCategory(item))return;navigateTo('catalog',{catalogType:type});selectedCategory='Adicionado recentemente';selectedVodItem=item;selectedSeason=1;renderVodGridScreen(document.getElementById('app-main'),type);if(isSeriesCatalog(item))loadSeriesCatalog(item,type);};list.appendChild(b);}
+    }
+    function refreshHomeHighlights(){if(isSportsHighlight())refreshSportsTicker(true);else renderHomeHighlights();}
+    function drawSportsHighlights(matches){
+      if(currentScreen!=='home'||!isSportsHighlight())return;
+      const list=document.getElementById('sports-match-list'),label=document.getElementById('sports-feed-status');if(!list||!label)return;
+      const now=Date.now(),central=homeHighlightMode()==='football';
+      const sorted=matches.filter(({event})=>central||event.status?.type?.state==='pre'&&new Date(event.date).getTime()>=now-60000).slice().sort((a,b)=>central?Number(b.event.status?.type?.state==='in')-Number(a.event.status?.type?.state==='in')||new Date(a.event.date)-new Date(b.event.date):new Date(a.event.date)-new Date(b.event.date)).slice(0,30);
+      list.innerHTML=sorted.length?sorted.map(({event,league})=>{const comp=event.competitions?.[0]||{},teams=comp.competitors||[],home=teams.find(t=>t.homeAway==='home')||teams[0]||{},away=teams.find(t=>t.homeAway==='away')||teams[1]||{},live=event.status?.type?.state==='in',completed=event.status?.type?.completed;return '<article class="sports-match '+(live?'sports-match-live':'')+'"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[9px] font-extrabold text-purple-200 truncate">'+sportsEscape(league)+'</span><span class="text-[9px] font-black">'+sportsEscape(live?'● AO VIVO':completed?'ENCERRADO':'PRÓXIMO')+'</span></div><div class="flex items-center gap-2 text-xs font-bold"><span class="truncate flex-1">'+sportsEscape(home.team?.shortDisplayName||home.team?.displayName||'A definir')+'</span><span>'+sportsEscape(live||completed?(home.score??'—')+' × '+(away.score??'—'):'×')+'</span><span class="truncate flex-1 text-right">'+sportsEscape(away.team?.shortDisplayName||away.team?.displayName||'A definir')+'</span></div><div class="text-[10px] text-white/75 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';}).join(''):'<div class="sports-match text-xs">'+(central?'Nenhuma partida disponível.':'Nenhum próximo jogo encontrado.')+'</div>';
+      label.textContent=sorted.length+' partidas';
+    }
     async function refreshSportsTicker(manual = false) {
       const list = document.getElementById('sports-match-list');
       const label = document.getElementById('sports-feed-status');
-      if (!list || sportsTickerBusy) return;
+      if (!list || sportsTickerBusy || currentScreen!=='home'||!isSportsHighlight()) return;
       sportsTickerBusy = true;
       if (manual) label.textContent = 'Atualizando…';
       try {
@@ -2993,31 +3049,12 @@ function renderGeneralSettings(container) {
         const matches = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
         const unique = new Map();
         matches.forEach(item => unique.set(item.event.id,item));
-        let sorted = [...unique.values()].sort((a,b)=>new Date(a.event.date)-new Date(b.event.date)).slice(0,30);
-        if(failures && !sorted.length && sportsLastMatches.length) sorted=sportsLastMatches;
-        if(!failures || sorted.length) {sportsLastMatches=sorted;try{localStorage.setItem('galax_sports_cache',JSON.stringify({at:Date.now(),matches:sorted}));}catch(_){}}
-        if (!sorted.length) {
-          list.innerHTML = '<div class="sports-match text-[10px] text-white/70">Nenhuma partida encontrada para as competições consultadas nos próximos 7 dias.</div>';
-          label.textContent = (failures?'Consulta parcial • ':'Calendário consultado • ')+new Date().toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit'});
-        } else {
-          list.innerHTML = sorted.map(({event,league}) => {
-            const comp = event.competitions?.[0] || {};
-            const competitors = comp.competitors || [];
-            const home = competitors.find(team=>team.homeAway==='home') || competitors[0] || {};
-            const away = competitors.find(team=>team.homeAway==='away') || competitors[1] || {};
-            const state = event.status?.type?.state;
-            const live = state === 'in';
-            const score = team => team.score ?? '—';
-            return '<article class="sports-match '+(live?'sports-match-live':'')+'">'+
-              '<div class="flex items-center justify-between gap-2 mb-1"><span class="text-[9px] font-extrabold text-purple-200 truncate">'+sportsEscape(league)+'</span><span class="text-[9px] font-black '+(live?'text-red-300':'text-emerald-200')+'">'+sportsEscape(live?'● AO VIVO':event.status?.type?.completed?'ENCERRADO':'PRÓXIMO')+'</span></div>'+
-              '<div class="flex items-center justify-between gap-2 text-[10px] font-extrabold text-white"><span class="truncate flex-1">'+sportsEscape(home.team?.shortDisplayName || home.team?.displayName || 'A definir')+'</span><span class="tabular-nums text-sm">'+sportsEscape(score(home))+' × '+sportsEscape(score(away))+'</span><span class="truncate flex-1 text-right">'+sportsEscape(away.team?.shortDisplayName || away.team?.displayName || 'A definir')+'</span></div>'+
-              '<div class="text-[9px] text-white/65 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';
-          }).join('');
-          label.textContent = sorted.length+' partidas • '+(failures?'consulta parcial ':'atualizado ')+new Date().toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit'});
-        }
-      } catch (error) {
-        label.textContent = 'Não foi possível atualizar agora';
-        if (!sportsLastMatches.length) list.innerHTML = '<div class="sports-match text-[10px] text-white/70">Falha ao consultar os jogos. Tente novamente mais tarde.</div>';
+        let sorted=[...unique.values()].sort((a,b)=>new Date(a.event.date)-new Date(b.event.date));
+        if(failures&&!sorted.length&&sportsLastMatches.length)sorted=sportsLastMatches;
+        if(!failures||sorted.length){sportsLastMatches=sorted;try{localStorage.setItem('galax_sports_cache',JSON.stringify({at:Date.now(),matches:sorted.slice(0,500)}));}catch(_){}}
+        if(currentScreen==='home'&&isSportsHighlight()){drawSportsHighlights(sorted);if(failures)label.textContent+=' • consulta parcial';}
+      } catch(error){
+        if(currentScreen==='home'&&isSportsHighlight()){if(sportsLastMatches.length)drawSportsHighlights(sportsLastMatches);label.textContent='Não foi possível atualizar agora';if(!sportsLastMatches.length)list.textContent='Falha ao consultar os jogos.';}
       } finally {
         sportsTickerBusy = false;
       }
