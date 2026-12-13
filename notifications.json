@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "notifications": [
+    {
+      "id": "lumia-20261213-settings",
+      "date": "2026-12-13",
+      "title": "Novos ajustes do LumiaPlay",
+      "body": "Personalize os destaques da página inicial e o formato de fluxo em Ajustes. As opções de filmes, séries e futebol estão disponíveis no novo menu.",
+      "action": "highlights"
+    },
+    {
+      "id": "lumia-20261213-brand",
+      "date": "2026-12-13",
+      "title": "Bem-vindo ao LumiaPlay",
+      "body": "O aplicativo recebeu uma nova identidade visual. Suas listas e a identificação do dispositivo foram preservadas."
+    }
+  ]
+}
