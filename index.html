@@ -7,11 +7,11 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js'"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js'"></script>
+  <script src="https://galaxstream-xc-proxy.onrender.com/vendor/hls-1.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js'"></script>
+  <script src="https://galaxstream-xc-proxy.onrender.com/vendor/mpegts-1.8.2.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.min.js'"></script>
   <!-- QR gerado localmente no dispositivo; o token não é enviado a serviços de imagem. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
+  <script src="https://galaxstream-xc-proxy.onrender.com/vendor/dash-4.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js'"></script>
   <!-- Fontes Inter & Outfit -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1049,7 +1049,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
-      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
+      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
       const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
       if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
