@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>GALAXSTREAM PRO — Prévia Web Interativa</title>
+  <script>
+    // Detection is advisory: responsive layout works even when the browser masks its TV identity.
+    (function(){var ua=navigator.userAgent||'';if(/smart[- ]?tv|hbbtv|tizen|webos|netcast|viera|bravia|android tv|google tv|aftb|aftm|aftt|aftmm|aftss|shield android tv|roku|hisense|vidaa|vizio|googletv|ce-html/i.test(ua))document.documentElement.setAttribute('data-tv-device','true');})();
+  </script>
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
@@ -252,6 +257,66 @@
       .live-days > div:last-child { flex-direction:row; justify-content:space-around; overflow-x:auto; min-width:0; }
       .live-days button { padding:3px 4px; min-width:26px; }
       .live-days button span { font-size:10px; }
+    }
+
+    /* Automatic television layout: scale against CSS viewport, not panel pixels.
+       REM scales the existing Tailwind sizing without changing playback logic. */
+    @media (min-width:901px) and (min-height:500px) {
+      html { font-size:16px; font-size:clamp(14px,min(1.25vw,2.222222vh),96px); }
+      :root { --tv-safe-x:1rem; --tv-safe-y:.5rem; }
+      html[data-tv-device="true"] { --tv-safe-x:2.5vw; --tv-safe-y:2vh; }
+      #app-header { padding-left:var(--tv-safe-x); padding-right:var(--tv-safe-x); padding-top:calc(var(--tv-safe-y) + .5rem); }
+      #app-header > div { min-width:0; }
+      #header-active-playlist { max-width:18rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      #app-main { padding-left:var(--tv-safe-x); padding-right:var(--tv-safe-x); }
+      body.galax-catalog-bg #app-main { padding-top:var(--tv-safe-y); }
+      #sports-ticker { padding-left:var(--tv-safe-x); padding-right:var(--tv-safe-x); }
+      #app-footer { padding: .35rem var(--tv-safe-x) calc(.35rem + var(--tv-safe-y)); font-size:.75rem; gap:.375rem 1.125rem; }
+      .footer-identity { gap:.1875rem; }
+      #footer-device-key { font-size:.82em; white-space:nowrap; }
+      .footer-identity-row:has(#footer-device-key) { gap:.25rem; }
+      .home-main-card { max-width:10.3125rem; }
+      body.galax-home-bg #app-main > .screen-animate > .flex-1 { min-height:0; overflow-y:auto; }
+      .live-layout { grid-template-columns:minmax(8.75rem,21%) minmax(9.6875rem,24%) minmax(0,1fr) 3.25rem; }
+      .live-channel-row { min-height:2.375rem; gap:.5rem; }
+      .live-channel-number { min-width:1.6875rem; }
+      .live-channel-name { font-size:.8rem; }
+      .live-channel-logo { width:1.75rem; height:1.75rem; }
+      .live-days button { max-width:3.125rem; }
+      .live-current-info { gap:.375rem; }
+      .live-controls { flex-wrap:wrap; }
+      .live-controls > div { max-width:100%; }
+      .live-preview { max-height:58%; }
+      #mini-player-status { max-width:calc(100% - 1rem); font-size:.6875rem; overflow-wrap:anywhere; }
+      .live-preview video,#tv-video-element { object-fit:contain; }
+      #player-top-bar { padding:calc(var(--tv-safe-y) + .5rem) var(--tv-safe-x) .75rem; }
+      #player-top-bar > div:first-child { flex:1 1 0; min-width:0; }
+      #player-top-bar > div:last-child { flex-wrap:wrap; justify-content:flex-end; }
+      #player-title { min-width:0; max-width:100%; }
+      #web-portal-modal { padding:var(--tv-safe-y) var(--tv-safe-x); }
+      #tv-toast { max-width:calc(100% - 2 * var(--tv-safe-x)); }
+      .sports-match { min-width:13.75rem; padding:.5rem .6875rem; border-radius:.75rem; }
+      /* Existing arbitrary pixel Tailwind labels should scale too. */
+      [class~="text-[9px]"] { font-size:.5625rem; }
+      [class~="text-[10px]"] { font-size:.625rem; }
+      [class~="text-[11px]"] { font-size:.6875rem; }
+      .tv-focusable:focus-visible,.tv-focusable.is-focused { outline-width:.1875rem!important; outline-offset:.125rem; }
+      .live-channel-scroll .tv-focusable.is-focused,.live-category-scroll .tv-focusable.is-focused { outline-offset:-.125rem; }
+    }
+    /* Compatibility fallback for older TV engines without clamp()/min(). */
+    @supports not (font-size:clamp(14px,min(1.25vw,2.222222vh),96px)) {
+      @media(min-width:901px) and (min-height:500px) { html { font-size:14px; } }
+      @media(min-width:1280px) and (min-height:720px) { html { font-size:16px; } }
+      @media(min-width:1920px) and (min-height:1080px) { html { font-size:24px; } }
+      @media(min-width:2560px) and (min-height:1440px) { html { font-size:32px; } }
+      @media(min-width:3840px) and (min-height:2160px) { html { font-size:48px; } }
+      @media(min-width:7680px) and (min-height:4320px) { html { font-size:96px; } }
+    }
+    @media(max-width:900px) and (orientation:landscape) and (max-height:500px) {
+      #app-main > .screen-animate > .flex-1 { min-height:0; overflow-y:auto; }
+      #player-top-bar { flex-wrap:wrap; gap:.25rem; padding:.375rem; }
+      #player-top-bar > div:first-child { flex:1 1 0; min-width:0; }
+      #player-top-bar > div:last-child { flex-wrap:wrap; }
     }
   </style>
 </head>
