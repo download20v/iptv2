@@ -1055,6 +1055,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
     }
     async function liveProxyDiagnosis(url,fallback){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return fallback;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);try{const response=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(response.status===410)return 'Sessão expirada (HTTP 410)';if(!response.ok)return fallback;const data=await response.json();if(data.failure&&Date.now()-data.failure.at<120000&&typeof data.failure.message==='string')return data.failure.message;}finally{clearTimeout(timer);}}catch(_){}return fallback;}
+    function liveBufferedSeconds(ranges,time){if(!ranges)return 0;for(let i=0;i<ranges.length;i++){const start=ranges.start(i),end=ranges.end(i);if(time>=start-0.25&&time<end)return Math.max(0,end-Math.max(time,start));}return 0;}
+    function liveBufferProfile(value){return value==='fast'?{seconds:0,max:20,stash:384,timeout:18000}:value==='large'?{seconds:8,max:45,stash:1536,timeout:40000}:{seconds:4,max:30,stash:768,timeout:30000};}
     function attachResolvedStream(videoEl, url, onReady, onError) {
       if (!videoEl || !url) return null;
       // Xtream M3U Plus streams can use a plain HTTP origin.
@@ -1065,20 +1067,21 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       url=source.href;
       const live=videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais';
       const mode=live?tvPrefs.livePlayer:tvPrefs.vodPlayer;
+      const profile=liveBufferProfile(live?tvPrefs.liveBuffer:'fast');
       const hint=streamFormatHint(url),hintFlv=hint==='flv';
       const supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',nativeHls:!!videoEl.canPlayType('application/vnd.apple.mpegurl')};
       const order=streamEngineOrder(hint,mode,live?tvPrefs.streamFormat:'auto',supported);
       let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
-      let reason='Sem resposta da transmissão';let disposed=false,diagnosing=false;
+      let reason='Sem resposta da transmissão';let disposed=false,diagnosing=false,bufferTimer=null,bufferStartedAt=0,bufferReleased=false;
       let playPending=false,awaitingGesture=false;
-      const play=()=>{if(stopped||playPending||awaitingGesture||!videoEl.paused)return;const attempt=generation;try{const p=videoEl.play();if(p&&p.then){playPending=true;p.then(()=>{if(attempt===generation)playPending=false;},e=>{if(attempt!==generation||stopped)return;playPending=false;if(e.name==='NotAllowedError'){if(live){awaitingGesture=true;clearTimeout(timer);videoEl.dispatchEvent(new Event('galax-audio-blocked'));}else{videoEl.muted=true;try{const retry=videoEl.play();if(retry&&retry.catch)retry.catch(()=>{});}catch(_){}}}});}}catch(_){}};
+      const play=()=>{if(stopped||playPending||awaitingGesture||!videoEl.paused)return;if(live&&profile.seconds&&!bufferReleased){const seconds=liveBufferedSeconds(videoEl.buffered,videoEl.currentTime);const waited=Date.now()-bufferStartedAt;if(seconds<profile.seconds&&!(waited>=10000&&videoEl.readyState>=3)){if(videoEl._audioStatus)videoEl._audioStatus.textContent=tr('Carregando buffer')+' '+Math.floor(seconds)+'/'+profile.seconds+' s';return;}bufferReleased=true;}const attempt=generation;try{const p=videoEl.play();if(p&&p.then){playPending=true;p.then(()=>{if(attempt===generation)playPending=false;},e=>{if(attempt!==generation||stopped)return;playPending=false;if(e.name==='NotAllowedError'){if(live){awaitingGesture=true;clearTimeout(timer);videoEl.dispatchEvent(new Event('galax-audio-blocked'));}else{videoEl.muted=true;try{const retry=videoEl.play();if(retry&&retry.catch)retry.catch(()=>{});}catch(_){}}}});}}catch(_){}};
       const clean=()=>{
-        generation++; clearTimeout(timer); clearInterval(watchdog);
+        generation++; clearTimeout(timer); clearInterval(watchdog);clearInterval(bufferTimer);
         videoEl.removeEventListener('playing',playing); videoEl.removeEventListener('loadeddata',loaded); videoEl.removeEventListener('error',failed);
         if(engine){try{engine.destroy();}catch(_){} engine=null;}
         try{videoEl.pause();videoEl.removeAttribute('src');videoEl.load();}catch(_){}
       };
-      function playing(){if(stopped)return;awaitingGesture=false;clearTimeout(timer);if(!ready){ready=true;if(onReady)onReady();}}
+      function playing(){if(stopped)return;bufferReleased=true;awaitingGesture=false;clearInterval(bufferTimer);clearTimeout(timer);if(!ready){ready=true;if(onReady)onReady();}}
       function loaded(){if(!stopped)play();}
       function failed(){reason='Erro de mídia '+(videoEl.error?videoEl.error.code:'desconhecido');advance();}
       function stopForStatus(status){if(![401,403,410,429].includes(Number(status)))return false;stopped=true;clean();if(onError)onError(Number(status)===410?'Sessão expirada (HTTP 410)':'Fornecedor retornou HTTP '+status);return true;}
@@ -1094,25 +1097,26 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         if(stopped)return;
         if(!videoEl.isConnected){stopped=true;return;}
         const kind=order[index++], token=++generation;
-        ready=false;lastTime=-1;stalled=0;recovery=0;playPending=false;awaitingGesture=false;
+        ready=false;lastTime=-1;stalled=0;recovery=0;playPending=false;awaitingGesture=false;bufferReleased=!live||!profile.seconds;bufferStartedAt=Date.now();
         const valid=()=>!stopped&&generation===token;
         videoEl.addEventListener('playing',playing);videoEl.addEventListener('loadeddata',loaded);videoEl.addEventListener('error',failed);
-        timer=setTimeout(()=>{if(valid()&&!ready)advance();},18000);
+        timer=setTimeout(()=>{if(valid()&&!ready){reason=live?'Tempo excedido ao carregar a transmissão ao vivo':reason;advance();}},live?profile.timeout:18000);
+        if(live&&profile.seconds){videoEl.preload='auto';bufferTimer=setInterval(()=>{if(valid()&&!ready)play();},400);}
         if(live)watchdog=setInterval(()=>{if(!valid()||!ready||videoEl.paused)return;const t=videoEl.currentTime;if(Math.abs(t-lastTime)<0.05)stalled++;else stalled=0;lastTime=t;if(stalled>=4)advance();},4000);
         try{
           if(kind==='dash'){
             const p=dashjs.MediaPlayer().create(); engine={destroy:()=>p.reset()};
             p.on(dashjs.MediaPlayer.events.ERROR,e=>{if(valid()){if(stopForStatus(e?.error?.data?.response?.status||e?.error?.data?.status))return;reason='DASH: erro de reprodução';advance();}});
-            p.initialize(videoEl,url,true);
+            p.initialize(videoEl,url,!live||!profile.seconds);
           }else if(kind==='hls'){
-            const p=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:25,backBufferLength:15,manifestLoadingMaxRetry:2,fragLoadingMaxRetry:3});
+            const p=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:live?profile.max:25,maxMaxBufferLength:live?profile.max*2:60,backBufferLength:live?15:15,manifestLoadingMaxRetry:2,fragLoadingMaxRetry:3,...(live&&profile.seconds?{liveSyncDurationCount:4,liveMaxLatencyDurationCount:10}:{})});
             engine=p;
             p.on(Hls.Events.MEDIA_ATTACHED,()=>{if(valid())p.loadSource(url);});
             p.on(Hls.Events.MANIFEST_PARSED,()=>{if(valid())play();});
             p.on(Hls.Events.ERROR,(_,d)=>{if(!valid())return;if(stopForStatus(d.response?.code||d.networkDetails?.status))return;if(!d.fatal)return;reason='HLS: '+(d.details||d.type||'erro');if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
             p.attachMedia(videoEl);
           }else if(kind==='ts'){
-            const p=mpegts.createPlayer({type:hintFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:384,liveBufferLatencyChasing:live,autoCleanupSourceBuffer:true});
+            const p=mpegts.createPlayer({type:hintFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:live?profile.stash:384,liveBufferLatencyChasing:live&&!profile.seconds,autoCleanupSourceBuffer:true,autoCleanupMaxBackwardDuration:45,autoCleanupMinBackwardDuration:15});
             engine=p;p.on(mpegts.Events.ERROR,(type,detail,info)=>{if(valid()){if(stopForStatus(info?.code||info?.status))return;reason='MPEG-TS: '+String(detail||type||'erro');advance();}});p.attachMediaElement(videoEl);p.load();play();
           }else{videoEl.src=url;videoEl.load();play();}
         }catch(_){if(valid())advance();}
@@ -2141,7 +2145,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     
-    const tvPrefs = (() => { try { return Object.assign({ language:'pt-BR', theme:'original', sports:true, rtl:false, livePlayer:'auto', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',vodPlayer:'auto'}; } })();
+    const tvPrefs = (() => { try { return Object.assign({ language:'pt-BR', theme:'original', sports:true, rtl:false, livePlayer:'auto', liveBuffer:'stable', vodPlayer:'auto' }, JSON.parse(localStorage.getItem('galax_preferences') || '{}')); } catch (_) { return {theme:'original',sports:true,rtl:false,livePlayer:'auto',liveBuffer:'stable',vodPlayer:'auto'}; } })();
     let settingsSection = 0;
     const settingsLabels = ['Informação geral','Alterar imagem de fundo','Mudar idioma','Alterar formato de fluxo','Gerenciar categorias','Categorias rápidas','Categorias personalizadas','Alterar código PIN','Limpar armazenamento','Ajustes de tempo','Destaques da página inicial','EPG do canal focado','EPG no horário do servidor','Próximo episódio automático','Modo RTL (para árabe)','Cancelar assinatura','Ajuste do player'];
     const languageNames={"pt-BR":"Português (Brasil)","pt-PT":"Português (Portugal)","en":"English","es":"Español","fr":"Français","it":"Italiano","de":"Deutsch","ar":"العربية"};
@@ -2153,6 +2157,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     Object.assign(settingText,{"Status:":["Estado:","Status:","Estado:","Statut :","Stato:","Status:","الحالة:"],"Chave do dispositivo:":["Chave do dispositivo:","Device key:","Clave del dispositivo:","Clé de l’appareil :","Chiave dispositivo:","Geräteschlüssel:","مفتاح الجهاز:"],"Endereço MAC:":["Endereço MAC:","MAC address:","Dirección MAC:","Adresse MAC :","Indirizzo MAC:","MAC-Adresse:","عنوان MAC:"]});
     Object.assign(settingText,{"Chave (15 finais):":["Chave (15 finais):","Key (last 15):","Clave (últimos 15):","Clé (15 derniers) :","Chiave (ultimi 15):","Schlüssel (letzte 15):","المفتاح (آخر 15):"]});
     Object.assign(settingText,{"Reproduzir com som":["Reproduzir com som","Play with sound","Reproducir con sonido","Lire avec le son","Riproduci con audio","Mit Ton abspielen","تشغيل مع الصوت"],"Toque para reproduzir com som":["Toque para reproduzir com som","Tap to play with sound","Toca para reproducir con sonido","Touchez pour lire avec le son","Tocca per riprodurre con audio","Zum Abspielen mit Ton tippen","اضغط للتشغيل مع الصوت"]});
+    Object.assign(settingText,{"Carregando buffer":["A carregar buffer","Buffering","Cargando búfer","Mise en mémoire tampon","Caricamento buffer","Puffer wird geladen","جارٍ التخزين المؤقت"],"Buffer dos canais ao vivo (memória temporária):":["Buffer dos canais em direto (memória temporária):","Live channel buffer (temporary memory):","Búfer de canales en directo (memoria temporal):","Tampon des chaînes en direct (mémoire temporaire) :","Buffer canali in diretta (memoria temporanea):","Live-Sender-Puffer (temporärer Speicher):","ذاكرة القنوات المباشرة المؤقتة:"],"Rápido (sem espera adicional)":["Rápido (sem espera adicional)","Fast (no extra wait)","Rápido (sin espera adicional)","Rapide (sans attente supplémentaire)","Rapido (nessuna attesa aggiuntiva)","Schnell (keine zusätzliche Wartezeit)","سريع (دون انتظار إضافي)"],"Estável (4 segundos)":["Estável (4 segundos)","Stable (4 seconds)","Estable (4 segundos)","Stable (4 secondes)","Stabile (4 secondi)","Stabil (4 Sekunden)","مستقر (4 ثوانٍ)"],"Ampliado (8 segundos)":["Ampliado (8 segundos)","Extended (8 seconds)","Ampliado (8 segundos)","Étendu (8 secondes)","Esteso (8 secondi)","Erweitert (8 Sekunden)","موسع (8 ثوانٍ)"]});
     function tr(value){const lang=['pt-PT','en','es','fr','it','de','ar'].indexOf(currentLocale());return lang<0?value:(Object.prototype.hasOwnProperty.call(settingText,value)?settingText[value][lang]:value);}
     function localizeGeneral(root){const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);for(let n=walker.nextNode();n;n=walker.nextNode()){const s=n.nodeValue.trim();if(s&&Object.prototype.hasOwnProperty.call(settingText,s))n.nodeValue=n.nodeValue.replace(s,tr(s));}for(const el of root.querySelectorAll('[placeholder]'))el.placeholder=tr(el.placeholder);}
     function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
@@ -2221,7 +2226,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
       else if(settingsSection===10){option('Mostrar barra de jogos','sports',true);option('Ocultar barra de jogos','sports',false);}
       else if(settingsSection===14){option('Esquerda para direita','rtl',false);option('Direita para esquerda','rtl',true);}
-      else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
+      else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');note('Buffer dos canais ao vivo (memória temporária):');option('Rápido (sem espera adicional)','liveBuffer','fast');option('Estável (4 segundos)','liveBuffer','stable');option('Ampliado (8 segundos)','liveBuffer','large');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
       else if(settingsSection===4){
         const pl=getActivePlaylist();
         const id=String(pl && pl.id || '');
