@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GALAXSTREAM PRO — Prévia Web Interativa</title>
+  <title>LumiaPlay</title>
+  <meta name="application-name" content="LumiaPlay">
+  <meta name="apple-mobile-web-app-title" content="LumiaPlay">
+  <meta name="theme-color" content="#101525">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%236deaff'/%3E%3Cstop offset='1' stop-color='%23ad79ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23101525'/%3E%3Cpath d='M19 13 Q15 10 15 17 V47 Q15 53 21 50 L48 35 Q54 32 48 29 Z' fill='none' stroke='url(%23g)' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script>
     // Detection is advisory: responsive layout works even when the browser masks its TV identity.
     (function(){var ua=navigator.userAgent||'';if(/smart[- ]?tv|hbbtv|tizen|webos|netcast|viera|bravia|android tv|google tv|aftb|aftm|aftt|aftmm|aftss|shield android tv|roku|hisense|vidaa|vizio|googletv|ce-html/i.test(ua))document.documentElement.setAttribute('data-tv-device','true');})();
@@ -318,9 +322,25 @@
       #player-top-bar > div:first-child { flex:1 1 0; min-width:0; }
       #player-top-bar > div:last-child { flex-wrap:wrap; }
     }
+    .lumia-brand { min-width:0; white-space:nowrap; }
+    .lumia-brand-icon { flex:0 0 auto; width:2.7rem; height:2.7rem; filter:drop-shadow(0 0 .4rem rgba(111,196,255,.65)); }
+    .lumia-brand-small .lumia-brand-icon { width:1.7rem; height:1.7rem; }
+    .lumia-brand-word { font-family:'Outfit','Inter',sans-serif; font-weight:800; letter-spacing:-.035em; color:#fff; line-height:1.1; text-shadow:0 0 .65rem rgba(144,170,255,.3); }
+    #lumia-splash { position:fixed; top:0; right:0; bottom:0; left:0; z-index:9999; background:#101522; display:flex; align-items:center; justify-content:center; opacity:1; transition:opacity .32s ease; }
+    #lumia-splash img { display:block; width:100%; height:100%; object-fit:contain; }
+    #lumia-splash.lumia-leave { opacity:0; pointer-events:none; }
+    @media(prefers-reduced-motion:reduce){#lumia-splash{transition:none}}
+    @media(max-width:700px){.lumia-brand-icon{width:2rem;height:2rem}.lumia-brand-small .lumia-brand-icon{width:1.4rem;height:1.4rem}}
   </style>
 </head>
 <body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
+  <div id="lumia-splash" role="status" aria-label="LumiaPlay carregando"><img alt="LumiaPlay" src="data:image/webp;base64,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"></div>
+  <script>
+    (function(){var shown=Date.now(),ended=false,timer;
+      window.finishLumiaSplash=function(){if(ended)return;ended=true;clearTimeout(timer);setTimeout(function(){var el=document.getElementById('lumia-splash');if(!el)return;el.classList.add('lumia-leave');setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},350);},Math.max(0,1800-(Date.now()-shown)));};
+      timer=setTimeout(window.finishLumiaSplash,7000);
+    })();
+  </script>
 
   <!-- Toast de Notificação TV -->
   <div id="tv-toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-4">
@@ -332,13 +352,10 @@
 
   <!-- Cabeçalho Global (Home, Listas, Adicionar, Configurações) -->
   <header id="app-header" class="relative z-20 w-full px-5 md:px-12 pt-4 pb-2 flex items-center justify-between">
-    <!-- Logo GALAXSTREAM PRO -->
+    <!-- Logo LumiaPlay -->
     <div onclick="navigateTo('home')" class="flex items-center gap-2 cursor-pointer">
       <div class="flex flex-col leading-none">
-        <div class="flex items-center">
-          <span class="galax-logo-text text-2xl sm:text-3xl md:text-4xl text-white italic">GALAX</span>
-          <span class="ml-1.5 px-2 py-0.5 rounded-lg bg-white text-purple-950 font-black text-xs sm:text-sm tracking-wider shadow-[0_0_15px_rgba(255,255,255,0.85)]">TV</span>
-        </div>
+        <div class="lumia-brand flex items-center gap-2"><svg class="lumia-brand-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lumia-header-gradient" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#76eaff"/><stop offset=".53" stop-color="#94b9ff"/><stop offset="1" stop-color="#c582ff"/></linearGradient></defs><path d="M19 13 Q15 10 15 17 V47 Q15 53 21 50 L48 35 Q54 32 48 29 Z" fill="none" stroke="url(#lumia-header-gradient)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="lumia-brand-word text-2xl sm:text-3xl md:text-4xl">LumiaPlay</span></div>
         <span class="text-[10px] tracking-[0.26em] text-purple-200/80 font-bold uppercase mt-0.5">Smart Streaming</span>
       </div>
     </div>
@@ -351,7 +368,7 @@
         class="tv-focusable hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/25 px-3.5 py-1.5 rounded-full backdrop-blur-md text-xs">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         <span class="text-purple-100/80">Lista ativa:</span>
-        <span id="header-active-playlist" class="font-extrabold text-white">Lista Demo Galax M3U</span>
+        <span id="header-active-playlist" class="font-extrabold text-white">Lista Demo LumiaPlay M3U</span>
       </button>
 
     </div>
@@ -456,7 +473,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL INTEGRADO DO PORTAL WEB (Portal GALAXSTREAM PRO)                      -->
+  <!-- MODAL INTEGRADO DO PORTAL WEB (Portal LumiaPlay)                      -->
   <!-- ===================================================================== -->
   <div id="web-portal-modal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl hidden items-center justify-center p-4">
     <div id="web-portal-modal-box" class="w-full max-w-2xl bg-slate-950/95 border-2 border-purple-400/50 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar">
@@ -489,7 +506,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         { title: 'Sessão Aberta: Animações em Alta Definição', start: '15:05', end: '17:56', live: false },
         { title: 'Big Buck Bunny — Transmissão Especial 4K', start: '17:56', end: '21:42', live: true },
         { title: 'Festival Internacional de Curta-Metragem', start: '21:42', end: '22:57', live: false },
-        { title: 'Cine Madrugada Galax', start: '22:57', end: '23:51', live: false }
+        { title: 'Cine Madrugada LumiaPlay', start: '22:57', end: '23:51', live: false }
       ],
       'TEARS OF STEEL 4K UHD': [
         { title: 'Especial Ficção Científica Ultra HD', start: '16:15', end: '18:35', live: false },
@@ -929,7 +946,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     // =========================================================================
-    // 3. ESTADO GLOBAL DO APLICATIVO GALAXSTREAM PRO
+    // 3. ESTADO GLOBAL DO APLICATIVO LumiaPlay
     // =========================================================================
     const initialParsedM3U = parseM3UText(PRELOADED_M3U_RAW);
     const defaultCombinedItems = [...initialParsedM3U, ...VOD_MOVIES_AND_SERIES];
@@ -937,15 +954,15 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     let appState = {
       deviceKey: localStorage.getItem('galax_device_key') || '',
       macAddress: localStorage.getItem('galax_mac_address') || '',
-      webPortal: 'Portal GALAXSTREAM PRO',
+      webPortal: 'Portal LumiaPlay',
       licenseStatus: 'Não verificado',
       activePlaylistId: 'pl-demo-m3u',
       playlists: [
         {
           id: 'pl-demo-m3u',
-          name: 'Lista Demo Galax M3U',
+          name: 'Lista Demo LumiaPlay M3U',
           type: 'm3u',
-          url: 'Portal GALAXSTREAM PRO/demo/galax_tv_full.m3u',
+          url: 'Portal LumiaPlay/demo/galax_tv_full.m3u',
           items: defaultCombinedItems
         }
       ],
@@ -1761,7 +1778,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 ←
               </button>
               <div class="leading-none">
-                <span class="galax-logo-text text-lg text-white italic">GALAX <span class="text-purple-300">TV</span></span>
+                <span class="lumia-brand lumia-brand-small flex items-center gap-1.5"><svg class="lumia-brand-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lumia-vod-gradient" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#76eaff"/><stop offset=".53" stop-color="#94b9ff"/><stop offset="1" stop-color="#c582ff"/></linearGradient></defs><path d="M19 13 Q15 10 15 17 V47 Q15 53 21 50 L48 35 Q54 32 48 29 Z" fill="none" stroke="url(#lumia-vod-gradient)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="lumia-brand-word text-lg">LumiaPlay</span></span>
                 <span class="block text-[10px] font-bold uppercase tracking-widest text-white/60">${isMovies ? 'Filmes' : 'Séries'}</span>
               </div>
             </div>
@@ -1877,7 +1894,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               <div>
                 <span class="px-3 py-1 rounded-full bg-purple-600/40 text-purple-200 text-xs font-extrabold uppercase">${sportsEscape(item.category)} • ${sportsEscape(item.year || 'Ano não informado')} • ★ ${sportsEscape(item.rating || 'Sem avaliação')}</span>
                 <h2 class="text-2xl font-black text-white mt-2">${sportsEscape(item.name)}</h2>
-                <p class="text-xs md:text-sm text-white/80 mt-2 leading-relaxed">${sportsEscape(item.synopsis || 'Título disponível no catálogo GALAXSTREAM PRO.')}</p>
+                <p class="text-xs md:text-sm text-white/80 mt-2 leading-relaxed">${sportsEscape(item.synopsis || 'Título disponível no catálogo LumiaPlay.')}</p>
 
                 ${isSeries ? `
                   <div class="mt-4 space-y-2">
@@ -2084,7 +2101,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           <div class="w-full max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-[1fr_auto] items-center gap-3 pt-3 pb-2">
             <div class="text-left space-y-1">
               <p class="text-sm md:text-base font-extrabold text-white leading-snug">Adicionar lista pelo celular</p>
-              <p class="text-xs md:text-sm text-sky-100/90">Abra o portal GALAXSTREAM PRO no celular e vincule esta Smart TV. O QR identifica somente esta TV e usa um código temporário de pareamento.</p>
+              <p class="text-xs md:text-sm text-sky-100/90">Abra o portal LumiaPlay no celular e vincule esta Smart TV. O QR identifica somente esta TV e usa um código temporário de pareamento.</p>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
             </div>
             <div class="bg-white p-2 rounded-xl shadow-2xl border-2 border-white justify-self-center sm:justify-self-end">
@@ -2135,7 +2152,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/pairing/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
-          body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'GALAXSTREAM PRO Smart TV' })
+          body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'LumiaPlay Smart TV' })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.success || !data.pairing_url) throw new Error(data.message || `API indisponível (HTTP ${response.status}).`);
@@ -2264,7 +2281,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     // -------------------------------------------------------------------------
-    // TELA 6: CONFIGURAÇÕES & MODAL INTEGRADO DO PORTAL WEB (Portal GALAXSTREAM PRO)
+    // TELA 6: CONFIGURAÇÕES & MODAL INTEGRADO DO PORTAL WEB (Portal LumiaPlay)
     // -------------------------------------------------------------------------
     function generateDeviceKey() {
       const bytes = new Uint8Array(24);
@@ -2946,6 +2963,7 @@ function renderGeneralSettings(container) {
       applyTvPrefs();
       refreshDeviceFooter();
       navigateTo('home');
+      window.finishLumiaSplash();
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
       sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);
