@@ -859,15 +859,43 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     ];
 
     // Classifica itens VOD usando grupo, título e caminho real do stream (Xtream Codes).
-    function detectPlaylistItemType(group = '', title = '', url = '') {
-      const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-      const g = normalize(group), t = normalize(title), u = normalize(url);
-      const kind=u.match(/[?&]kind=(canais|filmes|series)(?:&|$)/);if(kind)return kind[1];
-      if (/(^|\/)(series|serie|tvshows?)(\/|$)/.test(u) || /\b(s\d{1,2}e\d{1,2}|temporada|episodios?|episode)\b/.test(t)) return 'series';
-      if (/(^|\/)(movie|movies|filmes?|vod)(\/|$)/.test(u)) return 'filmes';
-      if (/(serie|series|novela|dorama|turca|tv show|tvshow|temporada|episodio|anime)/.test(g)) return 'series';
-      if (/(filme|filmes|movie|movies|cinema|lancamento|longa metragem)/.test(g)) return 'filmes';
+    function detectPlaylistItemType(group='',title='',url='',logo='',previous=''){
+      const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+      const g=normalize(group),t=normalize(title);
+      // Inspect pathname, never credentials or arbitrary query text as category labels.
+      const raw=String(url||''),parts=/^https?:\/\/([^/?#]+)(\/[^?#]*)?(?:\?([^#]*))?/i.exec(raw),path=normalize(parts?.[2]||'');
+      const host=(parts?.[1]||'').toLowerCase(),query=parts?.[3]||'';
+      const ownProxy=host==='galaxstream-xc-proxy.onrender.com'&&/^\/(?:stream|series)\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(path);
+      if(ownProxy){const kind=query.match(/(?:^|&)kind=(canais|filmes|series)(?:&|$)/);if(kind)return kind[1];}
+      // XC route is immediately before user/password/stream ID, even with a base path.
+      const route=path.match(/\/(live|series|serie|tvshows?|movie|movies|filmes?|vod)\/[^/]+\/[^/]+\/[^/]+\/?$/);
+      if(route){if(route[1]==='live')return 'canais';return /^(series|serie|tvshows?)$/.test(route[1])?'series':'filmes';}
+      // A conventional live path overrides category/title heuristics.
+      if(/\/(?:live|channels?|canais)\//.test(path))return 'canais';
+      if(/\/(?:series|serie|tvshows?)\//.test(path))return 'series';
+      if(/\/(?:movie|movies|filmes?|vod)\//.test(path))return 'filmes';
+      const episode=/\bs\d{1,3}\s*[-_. ]?\s*e\d{1,4}\b|\b\d{1,2}x\d{1,3}\b|\btemporada\s*\d+|\b(?:episodio|episode|ep)\s*\.?\s*\d+/i.test(t);
+      const nonstop=/(?:^|[^a-z0-9])24\s*(?:h(?:oras?|ours?)?|\/\s*7|x\s*7)(?=$|[^a-z0-9])/i;
+      const liveGroup=nonstop.test(g)||/\b(?:tv\s+ao\s+vivo|canais?\s+ao\s+vivo|live\s+tv|canais?|ao\s+vivo)\b/.test(g);
+      const liveTitle=/\b(?:ao\s+vivo|live\s+tv|canal\s+24)\b/.test(t)||nonstop.test(t)&&!episode&&!/^\s*24\s*horas?\s*$/.test(t);
+      const logoPath=normalize(String(logo||'').split(/[?#]/)[0].split('/').pop()||'').replace(/[_-]/g,' ');
+      const liveLogo=nonstop.test(logoPath)&&!episode;
+      if(liveGroup||liveTitle||liveLogo)return 'canais';
+      if(episode)return 'series';
+      // TS and extensionless numeric XC live URLs are useful evidence when metadata is ambiguous.
+      if(/\.ts$/.test(path)||/^(?:\/[^/]+){2}\/\d+$/.test(path))return 'canais';
+      if(/\b(?:serie|series|novela|novelas|dorama|doramas|turca|turcas|tv show|tvshow|temporada|episodio|anime|animes)\b/.test(g))return 'series';
+      if(/\b(?:filme|filmes|movie|movies|cinema|lancamento|lancamentos|longa metragem)\b/.test(g))return 'filmes';
+      if(['canais','filmes','series'].includes(previous))return previous;
       return 'canais';
+    }
+    function repairSavedCatalogTypes(items){
+      let changed=0;
+      for(const item of items||[]){if(!item||!['canais','filmes','series'].includes(item.type))continue;
+        const type=detectPlaylistItemType(item.category,item.name,item.url,item.logo,item.type);
+        if(type!==item.type){item.type=type;changed++;}
+      }
+      return changed;
     }
 
     // =========================================================================
@@ -924,7 +952,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
-            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line);
+            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line, pendingMeta.logo);
             items.push(pendingMeta);
             pendingMeta = null;
           } else {
@@ -979,7 +1007,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
-            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line);
+            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line, pendingMeta.logo);
             items.push(pendingMeta); pendingMeta = null;
           }
           else items.push({
@@ -2111,7 +2139,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
     async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
-    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){appState.playlists=[...saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'),...appState.playlists];if(appState.playlists.some(p=>p.id===saved.active))appState.activePlaylistId=saved.active;}}catch(e){console.warn('Local playlist restore unavailable');}}
+    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];if(appState.playlists.some(p=>p.id===saved.active))appState.activePlaylistId=saved.active;if(repaired)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       appState.activePlaylistId = plId;
       persistImportedLists();
