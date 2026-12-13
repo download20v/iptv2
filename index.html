@@ -1212,6 +1212,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // 5. NAVEGAÇÃO ENTRE TELAS
     // =========================================================================
     function navigateTo(screen, opts = {}) {
+      cancelLivePreviewFocus();
       if (miniHls) {
         miniHls.destroy();
         miniHls = null;
@@ -1346,6 +1347,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // TELA 2: CANAIS AO VIVO COM EPG EM 3 COLUNAS + PLAYER INTEGRADO
     // -------------------------------------------------------------------------
     function renderLiveTvEpgScreen(container) {
+      cancelLivePreviewFocus();
       const pl = getActivePlaylist();
       if(miniHls){miniHls.destroy();miniHls=null;}
       const allChannels = (pl?.items || []).filter(i => i.type === 'canais');
@@ -1458,7 +1460,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
               </div>
               <div class="live-channel-scroll flex-1 space-y-1 p-0.5" data-tv-scroll data-category="${sportsEscape(selectedCategory)}">
                 ${filtered.slice(0,Math.max(80,window._liveVisibleLimit||80)).map((ch,idx)=>`
-                  <button tabindex="0" data-live-focus="channel-${idx}" onclick="activeLiveChannelId=window._liveQueue[${idx}].id;renderLiveTvEpgScreen(document.getElementById('app-main'))" aria-current="${ch.id===currentChannel.id?'true':'false'}" class="live-channel-row tv-focusable px-2 py-2 rounded-lg border text-xs font-bold ${ch.id===currentChannel.id?'bg-white text-slate-950 border-white':'bg-white/5 text-white border-transparent hover:bg-white/15'}">
+                  <button tabindex="0" data-live-focus="channel-${idx}" data-live-channel-index="${idx}" onclick="activateLiveChannelFullscreen(${idx})" aria-current="${ch.id===currentChannel.id?'true':'false'}" class="live-channel-row tv-focusable px-2 py-2 rounded-lg border text-xs font-bold ${ch.id===currentChannel.id?'bg-white text-slate-950 border-white':'bg-white/5 text-white border-transparent hover:bg-white/15'}">
                     <span class="live-channel-number opacity-75">${sportsEscape(ch.number)}</span>
                     <img class="live-channel-logo w-7 h-7 object-contain shrink-0 rounded bg-slate-900/25" src="${safeArtwork(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none'"/>
                     <span class="live-channel-name" title="${sportsEscape(ch.name)}">${sportsEscape(ch.name)}</span>
@@ -2546,7 +2548,34 @@ function renderGeneralSettings(container) {
     // =========================================================================
     // 6. PLAYER TELA CHEIA & CONTROLE REMOTO (D-PAD + MOUSE + TOQUE)
     // =========================================================================
+    let livePreviewFocusTimer=null;
+    function cancelLivePreviewFocus(){clearTimeout(livePreviewFocusTimer);livePreviewFocusTimer=null;}
+    function activateLiveChannelFullscreen(index){
+      cancelLivePreviewFocus();
+      if(currentScreen!=='catalog'||catalogType!=='canais')return;
+      const queue=window._liveQueue||[],item=queue[index];
+      if(!item||!isVisibleCategory(item))return;
+      const overlay=document.getElementById('video-player-overlay');
+      if(!overlay.classList.contains('hidden'))return;
+      activeLiveChannelId=item.id;
+      openFullscreenPlayer(queue,index);
+    }
+    function scheduleLiveChannelPreview(el){
+      cancelLivePreviewFocus();
+      if(!el||currentScreen!=='catalog'||catalogType!=='canais'||!document.getElementById('video-player-overlay').classList.contains('hidden')||!document.getElementById('web-portal-modal').classList.contains('hidden'))return;
+      const index=el.dataset.liveChannelIndex;
+      if(index===undefined)return;
+      const queue=window._liveQueue||[],item=queue[Number(index)];
+      if(!item||item.id===activeLiveChannelId||!isVisibleCategory(item))return;
+      livePreviewFocusTimer=setTimeout(()=>{
+        livePreviewFocusTimer=null;
+        if(!el.isConnected||document.activeElement!==el||currentScreen!=='catalog'||catalogType!=='canais'||!document.getElementById('video-player-overlay').classList.contains('hidden')||!document.getElementById('web-portal-modal').classList.contains('hidden')||window._liveQueue!==queue||!isVisibleCategory(item))return;
+        if(activeLiveChannelId!==item.id){activeLiveChannelId=item.id;renderLiveTvEpgScreen(document.getElementById('app-main'));}
+      },250);
+    }
+    document.addEventListener('focusin',e=>scheduleLiveChannelPreview(e.target.closest?.('.tv-focusable')));
     function openFullscreenPlayer(list, index) {
+      cancelLivePreviewFocus();
       if (miniHls) { miniHls.destroy(); miniHls = null; }
       const selected=(list||[])[index];
       fullPlaylistQueue = (list || []).filter(i=>isVisibleCategory(i));
@@ -2715,7 +2744,7 @@ function renderGeneralSettings(container) {
       if (key === 'Enter' || key === 'Select' || key === ' ') {
         if (isTyping && key === 'Enter' && active.tagName !== 'BUTTON') return;
         const options=getVisibleFocusables();const focused=options.find(el=>el.classList.contains('is-focused')) || (options.includes(active)?active:options[0]);
-        if (focused && !isTyping) { e.preventDefault(); focused.click(); }
+        if (focused && !isTyping) { e.preventDefault(); if(!e.repeat)focused.click(); }
         return;
       }
       if (['Escape', 'Backspace', 'BrowserBack', 'GoBack', 'XF86Back'].includes(key) || [ 8, 10009, 461, 166].includes(e.keyCode)) {
