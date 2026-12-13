@@ -385,6 +385,17 @@
     #notification-status{font-size:.72rem;color:#bcdbe9;flex-shrink:0}
     #notification-drawer .tv-focusable:focus,#notification-drawer .tv-focusable.is-focused{transform:none;outline:2px solid #8bf1ff!important;outline-offset:-2px;box-shadow:none}
     @media(max-width:700px){#notification-drawer{width:100%;min-width:0;max-width:none;padding:.75rem}.notification-header h2{font-size:1.2rem}}
+    #player-options[hidden],#player-retry[hidden]{display:none!important}
+    #player-options{position:absolute;z-index:25;top:5.4rem;right:var(--tv-safe-x,1rem);width:23rem;max-width:calc(100% - 2rem);max-height:calc(100% - 7rem);overflow-y:auto;padding:.8rem;display:flex;flex-direction:column;gap:.5rem;background:rgba(14,23,43,.96);border:1px solid #668aa3;border-radius:.7rem;box-shadow:0 .6rem 1.5rem rgba(0,0,0,.5);font-size:.83rem;color:#eaf8ff}
+    .player-option-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+    .player-option-button{background:#20334e;color:#effaff;border:1px solid #527b94;border-radius:.45rem;padding:.55rem .7rem;font-weight:700;text-align:start;font-size:.8rem}
+    .player-option-button:disabled{opacity:.55;cursor:default}
+    .player-option-note{color:#a9c5d8;font-size:.7rem}
+    #player-retry{position:absolute;z-index:24;top:50%;left:50%;transform:translate(-50%,-50%);padding:.85rem 1.3rem}
+    #tv-video-element[data-lumia-aspect="cover"]{object-fit:cover!important}
+    #tv-video-element[data-lumia-aspect="wide"]{position:absolute;top:50%;left:50%;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);transform:translate(-50%,-50%);object-fit:fill!important}
+    #tv-video-element[data-lumia-aspect="standard"]{position:absolute;top:50%;left:50%;width:min(100vw,133.3333vh);height:min(100vh,75vw);transform:translate(-50%,-50%);object-fit:fill!important}
+    @media(max-width:700px){#player-options{top:7rem;max-height:calc(100% - 8rem)}#player-top-bar{flex-wrap:wrap;gap:.3rem}#player-top-bar>div:last-child{flex-wrap:wrap}}
   </style>
 </head>
 <body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
@@ -516,6 +527,7 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-player-options" type="button" onclick="togglePlayerOptions()" aria-controls="player-options" aria-expanded="false" class="tv-focusable px-3 py-2 rounded-xl bg-white/15 border border-white/25 text-xs font-extrabold text-white">⚙ Vídeo</button>
         <button
           tabindex="0"
           onclick="toggleFullscreenMute()"
@@ -537,6 +549,15 @@
         </button>
       </div>
     </div>
+    <section id="player-options" hidden aria-label="Opções de vídeo">
+      <div class="player-option-heading"><strong>Opções de reprodução</strong><button type="button" class="tv-focusable player-option-button" onclick="togglePlayerOptions(false)">Fechar ×</button></div>
+      <div id="player-video-quality" role="status">Resolução: aguardando vídeo</div>
+      <button id="player-aspect-button" type="button" class="tv-focusable player-option-button" onclick="cyclePlayerAspect()">Tela: Original</button>
+      <button id="player-audio-track" type="button" class="tv-focusable player-option-button" onclick="cyclePlayerTrack('audio')" disabled>Faixa de áudio: indisponível</button>
+      <button id="player-subtitle-track" type="button" class="tv-focusable player-option-button" onclick="cyclePlayerTrack('subtitle')" disabled>Legendas: indisponíveis</button>
+      <p class="player-option-note">As faixas dependem do conteúdo e do suporte do player neste aparelho.</p>
+    </section>
+    <button id="player-retry" type="button" hidden class="tv-focusable player-option-button" onclick="retryFullscreenPlayback()">↻ Tentar novamente</button>
   </div>
 
   <!-- ===================================================================== -->
@@ -2752,9 +2773,59 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       loadFullscreenIndex(fullPlaylistIndex);
     }
 
+    // Optional fullscreen controls. Never change the live engine, source or buffer here.
+    const playerAspectModes=[['original','Original'],['wide','16:9'],['standard','4:3'],['cover','Preencher']];
+    let fullPlayerAspect='original',fullPlayerUiEpoch=0,fullPlayerUiTimer=null,fullPlayerRetryable=false;
+    function setPlayerAspect(value){
+      fullPlayerAspect=playerAspectModes.some(x=>x[0]===value)?value:'original';
+      const video=document.getElementById('tv-video-element');if(video)video.setAttribute('data-lumia-aspect',fullPlayerAspect);
+      const button=document.getElementById('player-aspect-button');if(button)button.textContent='Tela: '+playerAspectModes.find(x=>x[0]===fullPlayerAspect)[1];
+    }
+    function cyclePlayerAspect(){setPlayerAspect(playerAspectModes[(playerAspectModes.findIndex(x=>x[0]===fullPlayerAspect)+1)%playerAspectModes.length][0]);}
+    function availablePlayerTracks(video,kind){
+      try{const source=kind==='audio'?video.audioTracks:video.textTracks;return Array.from(source||[]).filter(t=>kind==='audio'||['subtitles','captions'].includes(t.kind));}catch(_){return [];}
+    }
+    function playerTrackLabel(track,index){return String(track.label||track.language||('Faixa '+(index+1))).slice(0,80);}
+    function updatePlayerOptions(){
+      const video=document.getElementById('tv-video-element'),quality=document.getElementById('player-video-quality');if(!video||!quality)return;
+      const w=video.videoWidth,h=video.videoHeight;quality.textContent=w>0&&h>0?'Resolução real: '+w+' × '+h:'Resolução: aguardando vídeo';
+      for(const kind of ['audio','subtitle']){
+        const tracks=availablePlayerTracks(video,kind),button=document.getElementById(kind==='audio'?'player-audio-track':'player-subtitle-track');
+        const index=tracks.findIndex(t=>kind==='audio'?t.enabled:t.mode==='showing');
+        const text=kind==='audio'?'Faixa de áudio: ':'Legendas: ';
+        button.disabled=kind==='audio'?tracks.length<2:tracks.length===0;
+        button.textContent=text+(index>=0?playerTrackLabel(tracks[index],index):tracks.length?(kind==='subtitle'?'Desativadas':'Padrão'):(kind==='subtitle'?'Indisponíveis':'Indisponível'));
+        if(button.disabled&&document.activeElement===button)setFocusedElement(document.getElementById('player-aspect-button'));
+      }
+    }
+    function cyclePlayerTrack(kind){
+      const video=document.getElementById('tv-video-element');if(!video)return;
+      const tracks=availablePlayerTracks(video,kind);if(!tracks.length||(kind==='audio'&&tracks.length<2))return;
+      const index=tracks.findIndex(t=>kind==='audio'?t.enabled:t.mode==='showing'),next=kind==='audio'?(index+1)%tracks.length:index+1>=tracks.length?-1:index+1;
+      try{tracks.forEach((t,i)=>{if(kind==='audio')t.enabled=i===next;else t.mode=i===next?'showing':'disabled';});}catch(_){showToast('Seleção de faixa não suportada neste aparelho.','info');}
+      updatePlayerOptions();
+    }
+    function togglePlayerOptions(force,restore=true){
+      const panel=document.getElementById('player-options'),button=document.getElementById('btn-player-options');if(!panel||!button)return;
+      const show=typeof force==='boolean'?force:panel.hidden;
+      panel.hidden=!show;button.setAttribute('aria-expanded',String(show));
+      clearInterval(fullPlayerUiTimer);fullPlayerUiTimer=null;
+      if(show){updatePlayerOptions();setFocusedElement(document.getElementById('player-aspect-button'));fullPlayerUiTimer=setInterval(updatePlayerOptions,1000);}
+      else if(restore)setFocusedElement(button);
+    }
+    function isTemporaryFullscreenFailure(reason){
+      const s=String(reason||'');if(/HTTP\s*(?:401|403|404|410|429)\b|recus|autoriza|codec|formato|decodifica|incompat|não suportad|indisponível.*biblioteca/i.test(s))return false;
+      return /(?:interromp|tempo.*exced|timeout|network|rede|conexão|sem dados|encerrad|HTTP\s*(?:500|502|503|504)\b)/i.test(s);
+    }
+    function retryFullscreenPlayback(){
+      const overlay=document.getElementById('video-player-overlay'),item=fullPlaylistQueue[fullPlaylistIndex];
+      if(!fullPlayerRetryable||!overlay||overlay.classList.contains('hidden')||!item||!isVisibleCategory(item))return;
+      fullPlayerRetryable=false;loadFullscreenIndex(fullPlaylistIndex);
+    }
     function loadFullscreenIndex(idx) {
       const item = fullPlaylistQueue[idx];
       if (!item || isParentalBlocked(item)) return;
+      const uiEpoch=++fullPlayerUiEpoch;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);
       document.getElementById('player-title').textContent = item.name;
       document.getElementById('player-badge').textContent = item.category || 'AO VIVO / M3U';
 
@@ -2781,9 +2852,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       fullHls = attachStreamToVideo(
         video,
         item.url,
-        () => loading.classList.add('hidden'),
+        () => {if(uiEpoch!==fullPlayerUiEpoch)return;loading.classList.add('hidden');fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;},
         (reason) => {
+          if(uiEpoch!==fullPlayerUiEpoch)return;
           loading.classList.add('hidden');
+          fullPlayerRetryable=isTemporaryFullscreenFailure(reason);document.getElementById('player-retry').hidden=!fullPlayerRetryable;
           showToast('Falha de reprodução: '+(reason||'transmissão indisponível')+'.', 'error');
         }
       );
@@ -2805,6 +2878,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     function closePlayer() {
+      fullPlayerUiEpoch++;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);setPlayerAspect('original');
       const overlay = document.getElementById('video-player-overlay');
       const video = document.getElementById('tv-video-element');
       if(fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type!=='canais' && video.readyState>0 && !video.ended)recordPlayback(fullPlaylistQueue[fullPlaylistIndex],video);
@@ -2846,6 +2920,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     function getVisibleFocusables() {
       if(notificationsOpen())return Array.from(document.querySelectorAll('#notification-drawer .tv-focusable')).filter(el=>!el.disabled&&!el.hidden&&el.getBoundingClientRect().height>0);
       const playerOpen = !document.getElementById('video-player-overlay').classList.contains('hidden');
+      const options=document.getElementById('player-options');if(playerOpen&&options&&!options.hidden)return Array.from(options.querySelectorAll('button:not(:disabled)'));
       const modalOpen = !document.getElementById('web-portal-modal').classList.contains('hidden');
       const root = playerOpen ? document.getElementById('video-player-overlay') : modalOpen ? document.getElementById('web-portal-modal') : document.getElementById('app-main');
       const nodes=Array.from(root.querySelectorAll('.tv-focusable, button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'));if(!playerOpen&&!modalOpen&&currentScreen==='home'&&homeHighlightMode()!=='off')nodes.push(...document.querySelectorAll('#sports-ticker .tv-focusable'));
@@ -2882,7 +2957,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function handleTvBack() {
       if(notificationsOpen()){closeNotifications();return;}
-      if (!document.getElementById('video-player-overlay').classList.contains('hidden')) { closePlayer(); return; }
+      if (!document.getElementById('video-player-overlay').classList.contains('hidden')) { if(!document.getElementById('player-options').hidden){togglePlayerOptions(false);return;}closePlayer(); return; }
       if (!document.getElementById('web-portal-modal').classList.contains('hidden')) { closeWebPortalDrawer(); return; }
       if (selectedVodItem) { selectedVodItem = null; renderVodGridScreen(document.getElementById('app-main'), catalogType); return; }
       if (currentScreen === 'add-playlist') { navigateTo('lists'); return; }
@@ -2910,6 +2985,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const full=!document.getElementById('video-player-overlay').classList.contains('hidden');
       const modal=!document.getElementById('web-portal-modal').classList.contains('hidden');
       const live=full?fullPlaylistQueue[fullPlaylistIndex]?.type==='canais':currentScreen==='catalog'&&catalogType==='canais';
+      if(full&&!document.getElementById('player-options').hidden){if(arrows.includes(key)){e.preventDefault();e.stopPropagation();moveSpatialFocus(key);return;}if(['Enter','Select',' '].includes(key)){e.preventDefault();const opts=getVisibleFocusables();const el=opts.includes(active)?active:opts[0];if(el&&!e.repeat)el.click();return;}if(['Escape','Backspace','BrowserBack','GoBack','XF86Back'].includes(key)||[8,10009,461,166].includes(e.keyCode)){e.preventDefault();togglePlayerOptions(false);return;}if(key==='Tab'){e.preventDefault();const opts=getVisibleFocusables();if(opts.length)setFocusedElement(opts[(opts.indexOf(active)+(e.shiftKey?-1:1)+opts.length)%opts.length]);}return;}
       if(!isTyping&&!modal&&live){if(['ChannelUp','ChannelDown','PageUp','PageDown'].includes(key)||(full&&['ArrowUp','ArrowDown'].includes(key))){e.preventDefault();if(!e.repeat)remoteChannelStep(['ChannelUp','PageUp','ArrowUp'].includes(key)?1:-1);return;}const digit=/^[0-9]$/.test(key)?key:e.keyCode>=48&&e.keyCode<=57?String(e.keyCode-48):null;if(digit!==null){e.preventDefault();if(!e.repeat)remoteNumber(digit);return;}}
       if (arrows.includes(key)) {
         if (isTyping && (key === 'ArrowLeft' || key === 'ArrowRight')) return;
