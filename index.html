@@ -1808,7 +1808,6 @@
               <button id="list-sync" class="tv-focusable min-h-[52px] rounded-xl bg-purple-600 border border-white/20 font-bold px-3 py-3 text-sm"></button>
               <button id="list-pair" class="tv-focusable col-span-2 sm:col-span-1 min-h-[52px] rounded-xl bg-white/10 border border-white/20 font-bold px-3 py-3 text-sm"></button>
             </div>
-            <section class="grid grid-cols-3 gap-2 rounded-2xl bg-slate-950/75 border border-white/15 p-3" id="lists-summary"></section>
             <section class="rounded-2xl bg-slate-950/55 border border-white/15 p-3 space-y-3">
               <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
                 <input id="list-search" type="search" class="tv-focusable w-full min-w-0 rounded-xl border border-white/20 bg-slate-900 px-3 py-3 text-sm" autocomplete="off"/>
@@ -1841,8 +1840,6 @@
       const search=$('list-search'),sort=$('list-sort'),filters=$('list-filters'),cards=$('list-cards');
       search.placeholder=tr('Buscar lista');search.setAttribute('aria-label',tr('Buscar lista'));search.value=listSearch;
       for(const [value,label] of [['active','Ativa primeiro'],['name','Nome A–Z'],['size','Mais conteúdos']]){const o=node('option','',tr(label));o.value=value;sort.appendChild(o);}sort.value=listSort;sort.setAttribute('aria-label',tr('Ordenar listas'));
-      const real=appState.playlists,active=appState.playlists.find(p=>p.id===appState.activePlaylistId);
-      for(const [value,label] of [[real.length,tr('Listas importadas')],[real.reduce((n,p)=>n+(p.items||[]).length,0),tr('Conteúdos')],[active?active.name:'—',tr('Lista ativa')]]){const col=node('div','min-w-0 px-1');const v=node('div','text-sm sm:text-lg font-black truncate',typeof value==='number'?value.toLocaleString(currentLocale()):value);v.title=String(value);col.append(v,node('div','text-[10px] sm:text-xs text-white/65 mt-1',label));$('lists-summary').appendChild(col);}
       function drawFilters(){filters.replaceChildren();for(const [key,label] of Object.entries(labels)){const b=action(label,()=>{listFilter=key;drawFilters();drawCards();setFocusedElement(filters.querySelector('[data-filter="'+key+'"]'));},key===listFilter?'bg-white text-slate-950 border-white':'bg-white/5 border-white/15');b.dataset.filter=key;b.setAttribute('aria-pressed',String(key===listFilter));filters.appendChild(b);}}
       function drawCards(){
         const rows=visiblePlaylistRows(appState.playlists,listSearch,listFilter,listSort,appState.activePlaylistId);
