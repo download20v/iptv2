@@ -224,6 +224,17 @@
     @media(max-width:700px){ #app-footer { flex-direction:column; align-items:stretch; padding:7px 12px calc(7px + env(safe-area-inset-bottom,0px)); font-size:11px; gap:3px; } #footer-status-line { text-align:center; } .footer-identity-row { text-align:center; } }
     @media(max-width:700px){ #app-footer { padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px)); gap:2px; } .footer-identity { gap:1px; } #footer-device-key { display:inline-block; font-size:clamp(9px,2.6vw,11px); font-weight:600; max-width:100%; white-space:nowrap; text-align:start; } }
     @media(max-height:450px) and (orientation:landscape){ #app-footer { font-size:10px; padding-top:4px; padding-bottom:4px; gap:3px 10px; } .footer-identity { gap:1px; } }
+    /* Playlist pairing panel: keep the public portal address beside its QR code. */
+    .pairing-panel { width:100%; max-width:64rem; margin:1.5rem auto .5rem; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:1.5rem; padding:1.25rem; border:1px solid rgba(255,255,255,.20); border-radius:1rem; background:rgba(9,14,34,.56); box-shadow:0 10px 30px rgba(0,0,0,.18); }
+    .pairing-copy { min-width:0; display:flex; flex-direction:column; gap:.65rem; }
+    .pairing-heading { font-size:1.15rem; font-weight:800; color:#fff; line-height:1.3; }
+    .pairing-method { font-size:.75rem; font-weight:700; color:#bfcbe5; letter-spacing:.04em; }
+    .pairing-link { display:block; padding:.7rem .8rem; background:rgba(109,234,255,.07); border:1px solid rgba(109,234,255,.34); border-radius:.65rem; color:#8cf2ff; font-size:clamp(.85rem,1.5vw,1.05rem); font-weight:750; line-height:1.45; overflow-wrap:anywhere; word-wrap:break-word; text-decoration:none; }
+    .pairing-link:hover,.pairing-link:focus-visible { color:#fff; border-color:#8cf2ff; }
+    .pairing-qr-frame { display:flex; align-items:center; justify-content:center; padding:12px; background:#fff; border-radius:.85rem; justify-self:end; }
+    #tv-pairing-qr { width:280px; height:280px; width:clamp(180px,24vw,320px); height:clamp(180px,24vw,320px); }
+    #tv-pairing-status { overflow-wrap:anywhere; }
+    @media(max-width:639px){ .pairing-panel { grid-template-columns:minmax(0,1fr); gap:1rem; padding:1rem; margin-top:1rem; } .pairing-qr-frame { justify-self:center; } #tv-pairing-qr { width:224px; height:224px; width:min(224px,65vw); height:min(224px,65vw); } }
     .live-layout { display:grid; grid-template-columns:minmax(140px,21%) minmax(155px,24%) minmax(0,1fr) 52px; grid-template-rows:minmax(0,1fr); grid-template-areas:"categories channels player days"; min-height:0; gap:0; overflow:hidden; }
     .live-categories { grid-area:categories; }
     .live-channels { grid-area:channels; }
@@ -1906,7 +1917,7 @@
 
     function renderAddPlaylistScreen(container) {
       container.innerHTML = `
-        <div class="w-full min-w-0 h-full flex flex-col justify-between px-3 sm:px-5 md:px-14 pt-2 pb-2 overflow-y-auto overflow-x-hidden no-scrollbar screen-animate" data-tv-scroll>
+        <div class="w-full min-w-0 h-full flex flex-col px-3 sm:px-5 md:px-14 pt-2 pb-2 overflow-y-auto overflow-x-hidden no-scrollbar screen-animate" data-tv-scroll>
           <div class="w-full min-w-0 max-w-2xl mx-auto flex flex-col items-center">
             <h1 class="text-2xl md:text-3xl font-black text-white text-center mb-3">Adicionar lista de reprodução</h1>
 
@@ -1957,16 +1968,21 @@
             </form>
           </div>
 
-          <div class="w-full max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-[1fr_auto] items-center gap-3 pt-3 pb-2">
-            <div class="text-left space-y-1">
-              <p class="text-sm md:text-base font-extrabold text-white leading-snug">Adicionar lista pelo celular</p>
-              <p class="text-xs md:text-sm text-sky-100/90">Abra o portal LumiaPlay no celular e vincule esta Smart TV. O QR identifica somente esta TV e usa um código temporário de pareamento.</p>
+          <section class="pairing-panel" aria-labelledby="pairing-heading">
+            <div class="pairing-copy text-left">
+              <h2 id="pairing-heading" class="pairing-heading">Adicionar lista pelo celular</h2>
+              <p class="text-sm text-sky-100/90">Escaneie o QR Code com a câmera do celular para conectar esta TV automaticamente.</p>
+              <div>
+                <p class="pairing-method mb-1">OU ACESSE PELO NAVEGADOR</p>
+                <a class="tv-focusable pairing-link" href="https://lumiaplay-portal.onrender.com/" target="_blank" rel="noopener noreferrer">https://lumiaplay-portal.onrender.com/</a>
+              </div>
+              <p class="text-xs md:text-sm text-white/80">Informe o endereço MAC e a chave do dispositivo exibidos no aplicativo.</p>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
             </div>
-            <div class="bg-white p-2 rounded-xl shadow-2xl border-2 border-white justify-self-center sm:justify-self-end">
-              <div id="tv-pairing-qr" class="w-32 h-32 md:w-40 md:h-40 flex items-center justify-center text-center text-slate-700 text-xs font-bold">Gerando QR automaticamente…</div>
+            <div class="pairing-qr-frame">
+              <div id="tv-pairing-qr" class="flex items-center justify-center text-center text-slate-700 text-xs font-bold">Gerando QR automaticamente…</div>
             </div>
-          </div>
+          </section>
         </div>
       `;
       createTvPairingQR();
@@ -2023,7 +2039,6 @@
           return;
         }
         qrBox.replaceChildren();
-        qrBox.style.width = '320px'; qrBox.style.height = '320px';
         let pairingUrl = data.pairing_url;
         try { const u = new URL(pairingUrl); if (['https://galaxstream-portal.onrender.com','https://lumiaplay-portal.onrender.com'].includes(u.origin) && /^[a-f0-9]{32,}$/i.test(appState.deviceKey)) { const fragment = new URLSearchParams(u.hash.slice(1)); fragment.set('key_hint', appState.deviceKey.slice(-4)); u.hash = fragment.toString(); pairingUrl = u.toString(); } } catch (_) { /* Keep the existing server-provided QR URL. */ }
         new QRCode(qrBox, { text: pairingUrl, width: 320, height: 320, colorDark: '#080b18', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
