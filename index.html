@@ -2002,7 +2002,9 @@
         }
         qrBox.replaceChildren();
         qrBox.style.width = '320px'; qrBox.style.height = '320px';
-        new QRCode(qrBox, { text: data.pairing_url, width: 320, height: 320, colorDark: '#080b18', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+        let pairingUrl = data.pairing_url;
+        try { const u = new URL(pairingUrl); if (u.origin === 'https://galaxstream-portal.onrender.com' && /^[a-f0-9]{32,}$/i.test(appState.deviceKey)) { const fragment = new URLSearchParams(u.hash.slice(1)); fragment.set('key_hint', appState.deviceKey.slice(-4)); u.hash = fragment.toString(); pairingUrl = u.toString(); } } catch (_) { /* Keep the existing server-provided QR URL. */ }
+        new QRCode(qrBox, { text: pairingUrl, width: 320, height: 320, colorDark: '#080b18', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
         const qrImage = qrBox.querySelector('img');
         if (qrImage) { qrImage.alt = 'QR Code temporário para vincular esta Smart TV'; qrImage.style.width = '100%'; qrImage.style.height = '100%'; qrImage.style.display = 'block'; }
         const qrCanvas = qrBox.querySelector('canvas');
