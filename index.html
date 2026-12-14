@@ -433,7 +433,7 @@
         class="tv-focusable hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/25 px-3.5 py-1.5 rounded-full backdrop-blur-md text-xs">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         <span class="text-purple-100/80">Lista ativa:</span>
-        <span id="header-active-playlist" class="font-extrabold text-white">Lista Demo LumiaPlay M3U</span>
+        <span id="header-active-playlist" class="font-extrabold text-white">Nenhuma lista ativa</span>
       </button>
 
     </div>
@@ -570,268 +570,6 @@
   </div>
 
   <script>
-    // =========================================================================
-    // 1. LISTA DEMO GALAX M3U PRÉ-CARREGADA (STREAMS HLS PÚBLICOS + VOD)
-    // =========================================================================
-    const PRELOADED_M3U_RAW = `#EXTM3U
-#EXTINF:-1 tvg-id="bbb.hls" tvg-number="101" tvg-logo="https://placehold.co/120x120/1d4ed8/ffffff?text=BIG+BUCK" group-title="ABERTOS",BIG BUCK BUNNY 4K HLS
-https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-#EXTINF:-1 tvg-id="tears.hls" tvg-number="102" tvg-logo="https://placehold.co/120x120/7e22ce/ffffff?text=TEARS+4K" group-title="4K UHD",TEARS OF STEEL 4K UHD
-https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8
-#EXTINF:-1 tvg-id="nasa.tv" tvg-number="363" tvg-logo="https://placehold.co/120x120/0284c7/ffffff?text=NASA+TV" group-title="DOCUMENTÁRIOS",NASA TV AO VIVO HD
-https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8
-#EXTINF:-1 tvg-id="redbull.tv" tvg-number="204" tvg-logo="https://placehold.co/120x120/dc2626/ffffff?text=RED+BULL" group-title="AGENDA ESPORTIVA",RED BULL TV ESPORTES AO VIVO
-https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8
-#EXTINF:-1 tvg-id="globo.sp" tvg-number="005" tvg-logo="https://placehold.co/120x120/2563eb/ffffff?text=GLOBO+HD" group-title="GLOBOS",GLOBO SP HD (STREAM TESTE)
-https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-#EXTINF:-1 tvg-id="sintel.hls" tvg-number="401" tvg-logo="https://placehold.co/120x120/059669/ffffff?text=SINTEL+HD" group-title="4K UHD",SINTEL CINEMA ULTRA HD
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4
-#EXTINF:-1 tvg-id="elephants.hd" tvg-number="009" tvg-logo="https://placehold.co/120x120/0369a1/ffffff?text=ABERTO+2" group-title="ABERTOS",CANAL CULTURAL BRASIL HD
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4`;
-
-    const EPG_BY_CHANNEL_NAME = {
-      'BIG BUCK BUNNY 4K HLS': [
-        { title: 'Sessão Aberta: Animações em Alta Definição', start: '15:05', end: '17:56', live: false },
-        { title: 'Big Buck Bunny — Transmissão Especial 4K', start: '17:56', end: '21:42', live: true },
-        { title: 'Festival Internacional de Curta-Metragem', start: '21:42', end: '22:57', live: false },
-        { title: 'Cine Madrugada LumiaPlay', start: '22:57', end: '23:51', live: false }
-      ],
-      'TEARS OF STEEL 4K UHD': [
-        { title: 'Especial Ficção Científica Ultra HD', start: '16:15', end: '18:35', live: false },
-        { title: 'Tears of Steel — Edição Remasterizada 4K', start: '18:35', end: '21:20', live: true },
-        { title: 'Bastidores e Efeitos Visuais', start: '21:20', end: '22:30', live: false }
-      ],
-      'NASA TV AO VIVO HD': [
-        { title: 'Estação Espacial Internacional Ao Vivo', start: '17:00', end: '20:30', live: true },
-        { title: 'Exploração de Marte e Telescópio James Webb', start: '20:30', end: '22:00', live: false }
-      ],
-      'RED BULL TV ESPORTES AO VIVO': [
-        { title: 'Red Bull Cliff Diving World Series', start: '17:00', end: '19:30', live: true },
-        { title: 'MLS: New England Revolution x Columbus Crew', start: '21:30', end: '23:30', live: false }
-      ]
-    };
-
-    const VOD_MOVIES_AND_SERIES = [
-      // FILMES (Coleção 007 e Lançamentos)
-      {
-        id: 'mv-1',
-        type: 'filmes',
-        category: 'Ação',
-        subCategories: ['Todos', 'Ação', 'Cinema', '4K'],
-        name: '007 Contra GoldenEye',
-        year: '1995',
-        rating: '4.8',
-        synopsis: 'James Bond enfrenta um ex-agente do MI6 que planeja usar o satélite espacial GoldenEye contra Londres.',
-        logo: 'https://placehold.co/300x440/1c1917/fbbf24?text=007+CONTRA%0AGOLDENEYE',
-        url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
-      },
-      {
-        id: 'mv-2',
-        type: 'filmes',
-        category: 'Ação',
-        subCategories: ['Todos', 'Ação', 'Cinema'],
-        name: '007 Contra Goldfinger',
-        year: '1964',
-        rating: '4.9',
-        synopsis: 'O agente 007 investiga o magnata Auric Goldfinger e seu plano de contaminar as reservas de ouro de Fort Knox.',
-        logo: 'https://placehold.co/300x440/0284c7/fef08a?text=007+CONTRA%0AGOLDFINGER',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4'
-      },
-      {
-        id: 'mv-3',
-        type: 'filmes',
-        category: 'Lançamentos',
-        subCategories: ['Todos', 'Ação', '4K', 'Lançamentos'],
-        name: '007 - Um Novo Dia Para Morrer',
-        year: '2002',
-        rating: '4.6',
-        synopsis: 'Capturado na Coreia do Norte, James Bond escapa e rastreia um bilionário ligado a uma arma orbital.',
-        logo: 'https://placehold.co/300x440/1e3a8a/e0f2fe?text=007+-+UM+NOVO%0ADIA+PARA+MORRER',
-        url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
-      },
-      {
-        id: 'mv-4',
-        type: 'filmes',
-        category: 'Cinema',
-        subCategories: ['Todos', 'Ação', 'Cinema'],
-        name: '007 Contra o Foguete da Morte',
-        year: '1979',
-        rating: '4.7',
-        synopsis: 'James Bond viaja de Veneza ao espaço sideral para impedir que Hugo Drax destrua a humanidade.',
-        logo: 'https://placehold.co/300x440/0f172a/7dd3fc?text=007+CONTRA+O%0AFOGUETE+DA+MORTE',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4'
-      },
-      {
-        id: 'mv-5',
-        type: 'filmes',
-        category: 'Drama',
-        subCategories: ['Todos', 'Ação', 'Drama'],
-        name: '007 - A Serviço Secreto de Sua Majestade',
-        year: '1969',
-        rating: '4.8',
-        synopsis: 'Nos Alpes Suíços, Bond descobre uma conspiração biológica liderada por Ernst Stavro Blofeld.',
-        logo: 'https://placehold.co/300x440/1d4ed8/ffffff?text=A+SERVICO+SECRETO%0ADE+SUA+MAJESTADE',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-      },
-      {
-        id: 'mv-6',
-        type: 'filmes',
-        category: 'Crime',
-        subCategories: ['Todos', 'Ação', 'Crime'],
-        name: '007 Contra a Chantagem Atômica',
-        year: '1965',
-        rating: '4.7',
-        synopsis: 'A organização SPECTRE rouba duas ogivas nucleares da OTAN e exige um resgate bilionário.',
-        logo: 'https://placehold.co/300x440/0369a1/fde047?text=007+CONTRA+A%0ACHANTAGEM+ATOMICA',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
-      },
-      {
-        id: 'mv-7',
-        type: 'filmes',
-        category: '4K',
-        subCategories: ['Todos', 'Ação', '4K'],
-        name: '007 - O Amanhã Nunca Morre',
-        year: '1997',
-        rating: '4.7',
-        synopsis: 'Bond precisa deter um magnata das comunicações que tenta provocar uma guerra mundial.',
-        logo: 'https://placehold.co/300x440/18181b/f87171?text=007+-+O+AMANHA%0ANUNCA+MORRE',
-        url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
-      },
-      {
-        id: 'mv-8',
-        type: 'filmes',
-        category: 'Lançamentos',
-        subCategories: ['Todos', 'Ação', 'Lançamentos'],
-        name: '007 - Permissão Para Matar',
-        year: '1989',
-        rating: '4.6',
-        synopsis: 'Em busca de vingança por seu amigo Felix Leiter, James Bond age fora da jurisdição do MI6.',
-        logo: 'https://placehold.co/300x440/334155/fef9c3?text=007+-+PERMISSAO%0APARA+MATAR',
-        url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
-      },
-
-      // SÉRIES (Da Cor do Pecado & Vikings)
-      {
-        id: 'sr-1',
-        type: 'series',
-        category: 'Novelas',
-        subCategories: ['Continue assistindo', 'Favoritos', 'Todos', 'Novelas', 'Globoplay'],
-        continueWatching: true,
-        favorite: true,
-        name: 'Da Cor do Pecado',
-        year: '2004',
-        rating: '4.9',
-        seasons: 1,
-        synopsis: 'O romance intenso entre Preta e Paco desafia preconceitos e ambições familiares entre o Maranhão e o Rio.',
-        logo: 'https://placehold.co/300x440/9a3412/fed7aa?text=DA+COR+DO%0APECADO',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4'
-      },
-      {
-        id: 'sr-2',
-        type: 'series',
-        category: 'Netflix',
-        subCategories: ['Continue assistindo', 'Favoritos', 'Todos', 'Netflix', 'Amazon Prime Video'],
-        continueWatching: true,
-        favorite: true,
-        name: 'Vikings (2013)',
-        year: '2013',
-        rating: '4.9',
-        seasons: 6,
-        synopsis: 'A saga épica de Ragnar Lothbrok, um jovem guerreiro nórdico que desafia tradições para navegar rumo a novas terras.',
-        logo: 'https://placehold.co/300x440/1c1917/facc15?text=VIKINGS%0A(2013)',
-        url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
-      },
-      {
-        id: 'sr-3',
-        type: 'series',
-        category: 'Dorama',
-        subCategories: ['Todos', 'Dorama', 'Netflix', 'Adicionado recentemente'],
-        name: 'Amor Além do Tempo',
-        year: '2025',
-        rating: '4.8',
-        seasons: 1,
-        synopsis: 'Dois destinos se cruzam em Seul através de mensagens enviadas por um antigo rádio.',
-        logo: 'https://placehold.co/300x440/4c1d95/e9d5ff?text=AMOR+ALEM%0ADO+TEMPO',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-      },
-      {
-        id: 'sr-4',
-        type: 'series',
-        category: 'Turcas',
-        subCategories: ['Todos', 'Turcas', 'Adicionado recentemente'],
-        name: 'Império de Istambul',
-        year: '2024',
-        rating: '4.7',
-        seasons: 2,
-        synopsis: 'Segredos de família e disputas pelo poder às margens do Bósforo.',
-        logo: 'https://placehold.co/300x440/831843/fbcfe8?text=IMPERIO+DE%0AISTAMBUL',
-        url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
-      }
-    ];
-
-    const UPCOMING_MATCHES = [
-      {
-        home: 'New England Revolution',
-        away: 'Columbus Crew',
-        homeShort: 'NER',
-        awayShort: 'CLB',
-        homeColor: '#1e3a8a',
-        awayColor: '#eab308',
-        league: 'Major League Soccer',
-        date: 'Sat 6 Dec 2026',
-        time: '9:30:00 PM',
-        streamUrl: 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'
-      },
-      {
-        home: 'Wellington Phoenix',
-        away: 'Adelaide United',
-        homeShort: 'WEL',
-        awayShort: 'ADL',
-        homeColor: '#facc15',
-        awayColor: '#dc2626',
-        league: 'A-League',
-        date: 'Sat 6 Dec 2026',
-        time: '11:00:00 PM',
-        streamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
-      },
-      {
-        home: 'Cruz Azul',
-        away: 'Toluca',
-        homeShort: 'CAZ',
-        awayShort: 'TOL',
-        homeColor: '#2563eb',
-        awayColor: '#e11d48',
-        league: 'Liga MX',
-        date: 'Sun 6 Dec 2026',
-        time: '12:00:00 AM',
-        streamUrl: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8'
-      },
-      {
-        home: 'Montedio Yamagata',
-        away: 'Iwaki',
-        homeShort: 'MON',
-        awayShort: 'IWK',
-        homeColor: '#1d4ed8',
-        awayColor: '#dc2626',
-        league: 'J2 League',
-        date: 'Sun 6 Dec 2026',
-        time: '1:00:00 AM',
-        streamUrl: 'https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8'
-      },
-      {
-        home: 'Kataller Toyama',
-        away: 'Omiya Ardija',
-        homeShort: 'KAT',
-        awayShort: 'OMI',
-        homeColor: '#0284c7',
-        awayColor: '#ea580c',
-        league: 'J3 League',
-        date: 'Sun 6 Dec 2026',
-        time: '2:00:00 AM',
-        streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-      }
-    ];
-
     const MOVIES_CATEGORIES = [
       { id: 'Continue assistindo', label: 'Continue assistindo', hasArrow: false },
       { id: 'Favoritos', label: 'Favoritos', hasArrow: false },
@@ -1071,24 +809,14 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // =========================================================================
     // 3. ESTADO GLOBAL DO APLICATIVO LumiaPlay
     // =========================================================================
-    const initialParsedM3U = parseM3UText(PRELOADED_M3U_RAW);
-    const defaultCombinedItems = [...initialParsedM3U, ...VOD_MOVIES_AND_SERIES];
 
     let appState = {
       deviceKey: localStorage.getItem('galax_device_key') || '',
       macAddress: localStorage.getItem('galax_mac_address') || '',
       webPortal: 'Portal LumiaPlay',
       licenseStatus: 'Não verificado',
-      activePlaylistId: 'pl-demo-m3u',
-      playlists: [
-        {
-          id: 'pl-demo-m3u',
-          name: 'Lista Demo LumiaPlay M3U',
-          type: 'm3u',
-          url: 'Portal LumiaPlay/demo/galax_tv_full.m3u',
-          items: defaultCombinedItems
-        }
-      ],
+      activePlaylistId: null,
+      playlists: [],
       showMatches: false
     };
 
@@ -1145,7 +873,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     }
 
     function getActivePlaylist() {
-      return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0];
+      return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0] || null;
     }
 
     async function syncActivePlaylist() {
@@ -1416,6 +1144,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // =========================================================================
     // 5. NAVEGAÇÃO ENTRE TELAS
     // =========================================================================
+    function renderNoPlaylist(container){container.innerHTML='<div class="w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center"><h2 class="text-xl font-black" id="empty-catalog-title"></h2><p class="text-sm text-white/75" id="empty-catalog-note"></p><button class="tv-focusable px-5 py-3 rounded-xl bg-white text-slate-950 font-bold" data-default-focus="true" onclick="refreshingPlaylistId=null;addPlaylistMode=\'m3u\';navigateTo(\'add-playlist\')"></button><button class="tv-focusable px-5 py-3 rounded-xl border border-white/25" onclick="navigateTo(\'lists\')"></button><button class="tv-focusable px-5 py-3 rounded-xl border border-white/25" onclick="navigateTo(\'home\')"></button></div>';container.querySelector('#empty-catalog-title').textContent=tr('Nenhuma lista ativa');container.querySelector('#empty-catalog-note').textContent=tr('Nenhuma lista cadastrada. Adicione uma lista ou sincronize com a nuvem.');const buttons=container.querySelectorAll('button');['Adicionar lista','Minhas listas','Voltar'].forEach((s,i)=>buttons[i].textContent=tr(s));}
     function navigateTo(screen, opts = {}) {
       if(notificationsOpen())closeNotifications(false);
       cancelLivePreviewFocus();
@@ -1442,7 +1171,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       applyTvPrefs();
       const pl = getActivePlaylist();
       const headerPl = document.getElementById('header-active-playlist');
-      if (headerPl && pl) headerPl.textContent = pl.name;
+      if (headerPl) headerPl.textContent = pl?pl.name:tr('Nenhuma lista ativa');
 
       const footerStatus = document.getElementById('footer-license-status');
       if (footerStatus) footerStatus.textContent = appState.licenseStatus;
@@ -1454,7 +1183,8 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       else if (screen === 'lists') renderListsScreen(main);
       else if (screen === 'add-playlist') renderAddPlaylistScreen(main);
       else if (screen === 'catalog') {
-        if (catalogType === 'canais') renderLiveTvEpgScreen(main);
+        if (!pl) renderNoPlaylist(main);
+        else if (catalogType === 'canais') renderLiveTvEpgScreen(main);
         else renderVodGridScreen(main, catalogType);
       } else if (screen === 'settings') renderSettingsScreen(main);
 
@@ -1825,7 +1555,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function toggleLiveFav(id) {
       const pl = getActivePlaylist();
-      const target = pl.items.find(i => i.id === id);
+      const target = pl?.items?.find(i => i.id === id);
       if (target) {
         target.favorite = !target.favorite;
         persistImportedLists();
@@ -2062,9 +1792,9 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
     // TELA 5: LISTAS & ADICIONAR LISTA DE REPRODUÇÃO (URL, ARQUIVO, #EXTM3U, XC)
     // -------------------------------------------------------------------------
     let listSearch='',listFilter='all',listSort='active',listSyncBusy=false;
-    function playlistKind(pl){return pl.id==='pl-demo-m3u'?'demo':pl.id.startsWith('cloud-')?'cloud':pl.type==='xc'?'xc':'m3u';}
+    function playlistKind(pl){return pl.id.startsWith('cloud-')?'cloud':pl.type==='xc'?'xc':'m3u';}
     function playlistCounts(pl){const counts={canais:0,filmes:0,series:0,total:0};for(const i of pl.items||[]){counts.total++;if(['canais','filmes','series'].includes(i.type))counts[i.type]++;}return counts;}
-    function visiblePlaylistRows(lists,query,filter,sort,active){const q=String(query||'').trim().toLocaleLowerCase(currentLocale());return lists.map((pl,index)=>({pl,index,kind:playlistKind(pl),counts:playlistCounts(pl)})).filter(x=>(filter==='all'||x.kind===filter)&&(!q||String(x.pl.name||'').toLocaleLowerCase(currentLocale()).includes(q))).sort((a,b)=>Number(b.pl.id===active)-Number(a.pl.id===active)|| (sort==='name'?String(a.pl.name).localeCompare(String(b.pl.name),currentLocale()):sort==='size'?b.counts.total-a.counts.total:Number(a.kind==='demo')-Number(b.kind==='demo')||a.index-b.index));}
+    function visiblePlaylistRows(lists,query,filter,sort,active){const q=String(query||'').trim().toLocaleLowerCase(currentLocale());return lists.map((pl,index)=>({pl,index,kind:playlistKind(pl),counts:playlistCounts(pl)})).filter(x=>(filter==='all'||x.kind===filter)&&(!q||String(x.pl.name||'').toLocaleLowerCase(currentLocale()).includes(q))).sort((a,b)=>Number(b.pl.id===active)-Number(a.pl.id===active)|| (sort==='name'?String(a.pl.name).localeCompare(String(b.pl.name),currentLocale()):sort==='size'?b.counts.total-a.counts.total:a.index-b.index));}
     function renderListsScreen(container) {
       container.innerHTML=`
         <div class="w-full h-full min-h-0 overflow-y-auto flex flex-col px-3 sm:px-6 lg:px-10 py-3 screen-animate" data-tv-scroll>
@@ -2098,7 +1828,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       container.querySelector('#lists-back').setAttribute('aria-label',tr('Voltar'));
       const put=(id,value)=>{$(id).textContent=value;};
       const node=(tag,cls,value)=>{const el=document.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el;};
-      const labels={all:'Todas',xc:'Conta XC',m3u:'M3U',cloud:'Nuvem',demo:'Demonstração'};
+      const labels={all:'Todas',xc:'Conta XC',m3u:'M3U',cloud:'Nuvem'};if(!Object.prototype.hasOwnProperty.call(labels,listFilter))listFilter='all';
       const action=(label,fn,cls='bg-white/10 border-white/15')=>{const b=node('button','tv-focusable min-h-[42px] px-3 py-2 rounded-lg border font-bold text-xs '+cls,tr(label));b.type='button';b.onclick=fn;return b;};
       put('lists-title',tr('Minhas listas'));put('lists-subtitle',tr('Organize suas listas e escolha o conteúdo que deseja assistir.'));
       put('list-add','＋ '+tr('Adicionar lista'));put('list-sync','↻ '+tr(listSyncBusy?'Sincronizando…':'Sincronizar'));put('list-pair','▣ '+tr('Vincular pelo celular'));
@@ -2111,12 +1841,13 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       const search=$('list-search'),sort=$('list-sort'),filters=$('list-filters'),cards=$('list-cards');
       search.placeholder=tr('Buscar lista');search.setAttribute('aria-label',tr('Buscar lista'));search.value=listSearch;
       for(const [value,label] of [['active','Ativa primeiro'],['name','Nome A–Z'],['size','Mais conteúdos']]){const o=node('option','',tr(label));o.value=value;sort.appendChild(o);}sort.value=listSort;sort.setAttribute('aria-label',tr('Ordenar listas'));
-      const real=appState.playlists.filter(p=>playlistKind(p)!=='demo'),active=appState.playlists.find(p=>p.id===appState.activePlaylistId);
+      const real=appState.playlists,active=appState.playlists.find(p=>p.id===appState.activePlaylistId);
       for(const [value,label] of [[real.length,tr('Listas importadas')],[real.reduce((n,p)=>n+(p.items||[]).length,0),tr('Conteúdos')],[active?active.name:'—',tr('Lista ativa')]]){const col=node('div','min-w-0 px-1');const v=node('div','text-sm sm:text-lg font-black truncate',typeof value==='number'?value.toLocaleString(currentLocale()):value);v.title=String(value);col.append(v,node('div','text-[10px] sm:text-xs text-white/65 mt-1',label));$('lists-summary').appendChild(col);}
       function drawFilters(){filters.replaceChildren();for(const [key,label] of Object.entries(labels)){const b=action(label,()=>{listFilter=key;drawFilters();drawCards();setFocusedElement(filters.querySelector('[data-filter="'+key+'"]'));},key===listFilter?'bg-white text-slate-950 border-white':'bg-white/5 border-white/15');b.dataset.filter=key;b.setAttribute('aria-pressed',String(key===listFilter));filters.appendChild(b);}}
       function drawCards(){
         const rows=visiblePlaylistRows(appState.playlists,listSearch,listFilter,listSort,appState.activePlaylistId);
         cards.replaceChildren();put('list-result',rows.length.toLocaleString(currentLocale())+' / '+appState.playlists.length.toLocaleString(currentLocale())+' '+tr('listas'));
+        if(!appState.playlists.length){const empty=node('div','p-6 text-center rounded-xl border border-dashed border-white/20 text-white/70',tr('Nenhuma lista cadastrada. Adicione uma lista ou sincronize com a nuvem.'));cards.appendChild(empty);empty.appendChild(action('Adicionar lista',()=>{refreshingPlaylistId=null;addPlaylistMode='m3u';navigateTo('add-playlist');},'bg-white text-slate-950 border-white mt-3 block mx-auto'));return;}
         if(!rows.length){const empty=node('div','p-6 text-center rounded-xl border border-dashed border-white/20 text-white/70',tr('Nenhuma lista encontrada.'));cards.appendChild(empty);empty.appendChild(action('Limpar filtros',()=>{listSearch='';listFilter='all';search.value='';drawFilters();drawCards();setFocusedElement(search);},'bg-white/10 border-white/20 mt-3 block mx-auto'));return;}
         for(const {pl,index,kind,counts} of rows){
           const active=pl.id===appState.activePlaylistId,local=kind==='xc'||kind==='m3u';
@@ -2126,11 +1857,11 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
           if(active)tags.appendChild(node('span','rounded-md bg-emerald-500/20 text-emerald-200 px-2 py-1 text-xs font-bold',tr('ATIVA')));
           title.appendChild(tags);top.appendChild(title);top.appendChild(node('span','text-xs text-white/70 shrink-0',counts.total.toLocaleString(currentLocale())+' '+tr('itens')));card.appendChild(top);
           const metrics=node('div','grid grid-cols-3 gap-2 my-3');for(const [key,label] of [['canais','Canais'],['filmes','Filmes'],['series','Séries']]){const m=node('div','rounded-lg bg-white/5 p-2 min-w-0');m.append(node('div','font-bold text-sm',counts[key].toLocaleString(currentLocale())),node('div','text-[10px] text-white/65',tr(label)));metrics.appendChild(m);}card.appendChild(metrics);
-          const hint=kind==='demo'?'Conteúdo demonstrativo, separado das listas importadas.':kind==='cloud'?'Lista vinculada à nuvem.':pl.direct?'Conexão direta HTTPS. Após reiniciar, renove o acesso.':'Catálogo local. Renove o acesso se a reprodução expirar.';
+          const hint=kind==='cloud'?'Lista vinculada à nuvem.':pl.direct?'Conexão direta HTTPS. Após reiniciar, renove o acesso.':'Catálogo local. Renove o acesso se a reprodução expirar.';
           card.appendChild(node('p','text-xs text-white/60 mb-3',tr(hint)));
           const actions=node('div','flex flex-wrap gap-2');actions.appendChild(action(active?'Abrir lista':'Ativar e abrir',()=>activateAndOpenPlaylist(pl.id),'bg-white text-slate-950 border-white'));
           if(local){actions.appendChild(action('Renovar acesso',()=>beginPlaylistRefresh(index)));actions.appendChild(action('Renomear',()=>{details.replaceChildren();details.classList.remove('hidden');const input=node('input','tv-focusable bg-slate-900 border border-white/25 rounded-lg p-3 w-full text-sm');input.value=pl.name||'';input.maxLength=100;input.setAttribute('aria-label',tr('Nome da lista'));const line=node('div','flex flex-wrap gap-2 mt-2');line.append(action('Salvar',async()=>{const name=input.value.trim();if(!name){showToast(tr('Informe o nome da lista.'),'error');return;}pl.name=name;await persistImportedLists();if(currentScreen==='lists')renderListsScreen(container);showToast(tr('Nome atualizado.'));}),action('Cancelar',()=>{details.classList.add('hidden');details.replaceChildren();}));details.append(input,line);setFocusedElement(input);}));}
-          if(kind!=='demo'){actions.appendChild(action('Remover da TV',()=>{details.replaceChildren();details.classList.remove('hidden');details.appendChild(node('p','text-sm text-rose-200 mb-2',tr(kind==='cloud'?'Remover a cópia desta TV? A lista poderá voltar na sincronização.':'Remover esta lista da TV?')));const line=node('div','flex flex-wrap gap-2');line.append(action('Confirmar remoção',()=>deletePlaylistById(pl.id),'bg-rose-900/70 border-rose-400/30'),action('Cancelar',()=>{details.classList.add('hidden');details.replaceChildren();}));details.appendChild(line);setFocusedElement(line.lastChild);},'bg-rose-950/50 text-rose-200 border-rose-400/25'));}
+          {actions.appendChild(action('Remover da TV',()=>{details.replaceChildren();details.classList.remove('hidden');details.appendChild(node('p','text-sm text-rose-200 mb-2',tr(kind==='cloud'?'Remover a cópia desta TV? A lista poderá voltar na sincronização.':'Remover esta lista da TV?')));const line=node('div','flex flex-wrap gap-2');line.append(action('Confirmar remoção',()=>deletePlaylistById(pl.id),'bg-rose-900/70 border-rose-400/30'),action('Cancelar',()=>{details.classList.add('hidden');details.replaceChildren();}));details.appendChild(line);setFocusedElement(line.lastChild);},'bg-rose-950/50 text-rose-200 border-rose-400/25'));}
           const details=node('div','hidden mt-3 pt-3 border-t border-white/15');card.append(actions,details);cards.appendChild(card);
         }
       }
@@ -2139,7 +1870,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
     async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
-    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];if(appState.playlists.some(p=>p.id===saved.active))appState.activePlaylistId=saved.active;if(repaired)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
+    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||saved.active!==appState.activePlaylistId)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       appState.activePlaylistId = plId;
       persistImportedLists();
@@ -2156,7 +1887,7 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       appState.playlists = appState.playlists.filter(p => p.id !== plId);
       temporaryPlaylistSources.delete(plId);playbackImports.delete(plId);
       if (appState.activePlaylistId === plId) {
-        appState.activePlaylistId = (appState.playlists.find(p=>p.id!=='pl-demo-m3u')||appState.playlists[0])?.id||null;
+        appState.activePlaylistId = appState.playlists[0]?.id||null;
       }
       persistImportedLists();
       showToast(tr('Lista removida.'), 'info');
@@ -2189,14 +1920,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
                 <p class="text-xs text-white/75 break-words">Escolha a conexão permitida pelo fornecedor. No modo direto, o endereço fica apenas na memória da sessão. Não há troca automática de rota após recusa de acesso.</p>
                 <input id="new-pl-epg" type="url" placeholder="URL EPG Externo (Opcional)" class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
 
-                <!-- Botão rápido de 1 clique para testar lista pública IPTV-Org Brasil -->
-                <button
-                  type="button"
-                  onclick="loadPublicIptvOrgBrasil()"
-                  class="tv-focusable w-full py-2 px-4 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-extrabold text-xs flex items-center justify-center gap-2">
-                  <span>⚡</span>
-                  <span>Carregar Lista M3U de Teste Pública (IPTV-Org Brasil)</span>
-                </button>
               ` : addPlaylistMode === 'file' ? `
                 <div class="p-4 rounded-xl bg-white/10 border-2 border-dashed border-white/35 text-center space-y-2">
                   <p class="text-xs font-bold text-purple-100">Selecione um arquivo <strong>.m3u</strong>, <strong>.m3u8</strong> ou <strong>.txt</strong> do seu computador/celular (lê instantaneamente sem erro de CORS):</p>
@@ -2304,19 +2027,6 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
         status.className = 'text-xs font-bold text-rose-300';
         console.warn('Falha ao gerar QR de pareamento:', err);
       }
-    }
-
-    function loadPublicIptvOrgBrasil() {
-      const nameInput = document.getElementById('new-pl-name');
-      const urlInput = document.getElementById('new-pl-url');
-      if (nameInput && !nameInput.value.trim()) {
-        nameInput.value = 'IPTV-Org Brasil Público';
-      }
-      if (urlInput) {
-        urlInput.value = 'https://iptv-org.github.io/iptv/countries/br.m3u';
-      }
-      const form = urlInput?.closest('form');
-      if (form) form.requestSubmit();
     }
 
     async function checkXcAccount(){const server=document.getElementById('new-xc-url')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!server||!user||!pass){out.textContent='Preencha servidor, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://galaxstream-xc-proxy.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
@@ -2543,6 +2253,10 @@ https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream
       'Nenhum título disponível.':['Nenhum título disponível.','No titles available.','No hay títulos disponibles.','Aucun titre disponible.','Nessun titolo disponibile.','Keine Titel verfügbar.','لا توجد عناوين متاحة.'],
       'Destaque salvo':['Destaque guardado','Highlight saved','Destacado guardado','Préférence enregistrée','Preferenza salvata','Hervorhebung gespeichert','تم حفظ الاختيار'],
       'Atualizar':['Atualizar','Refresh','Actualizar','Actualiser','Aggiorna','Aktualisieren','تحديث']
+    });
+    Object.assign(settingText,{
+      'Nenhuma lista ativa':['Nenhuma lista ativa','No active playlist','Ninguna lista activa','Aucune liste active','Nessuna lista attiva','Keine aktive Liste','لا توجد قائمة نشطة'],
+      'Nenhuma lista cadastrada. Adicione uma lista ou sincronize com a nuvem.':['Nenhuma lista registada. Adicione uma lista ou sincronize com a nuvem.','No playlists yet. Add a playlist or sync with the cloud.','No hay listas. Añada una lista o sincronice con la nube.','Aucune liste. Ajoutez une liste ou synchronisez avec le cloud.','Nessuna lista. Aggiungi una lista o sincronizza con il cloud.','Keine Listen. Fügen Sie eine Liste hinzu oder synchronisieren Sie mit der Cloud.','لا توجد قوائم. أضف قائمة أو زامن مع السحابة.']
     });
     const homeHighlightChoices=[['football','Central do futebol'],['upcoming','Próximos jogos'],['channels','Canais'],['movies','Filmes adicionados recentemente'],['series','Séries adicionadas recentemente'],['off','Desativar']];
     function renderHighlightSettings(panel){
