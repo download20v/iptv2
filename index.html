@@ -876,14 +876,18 @@
       return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0] || null;
     }
 
-    async function syncActivePlaylist() {
+    let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false;
+    async function syncActivePlaylist(automatic=false) {
+      if(cloudSyncBusy)return;
+      cloudSyncBusy=true;
+      try{
       const pl = getActivePlaylist();
       if (!appState.macAddress || !appState.deviceKey) {
         showToast('Identificação automática do dispositivo ainda não está pronta. Atualize o aplicativo e tente novamente.', 'error');
-        navigateTo('settings');
+        if(!automatic)navigateTo('settings');
         return;
       }
-      showToast('Sincronizando listas da nuvem…', 'info');
+      if(!automatic)showToast('Sincronizando listas da nuvem…', 'info');
       try {
         const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/sync', {
           method: 'POST',
@@ -892,8 +896,17 @@
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.success) throw new Error(data.message || 'Sincronização indisponível.');
+        if(!Array.isArray(data.playlists))throw Error('Resposta de sincronização inválida');
+        const remoteIds=new Set(data.playlists.map(p=>'cloud-'+p.id));
+        const previousCount=appState.playlists.length;
+        appState.playlists=appState.playlists.filter(p=>!p.id.startsWith('cloud-')||remoteIds.has(p.id));
+        const removed=previousCount-appState.playlists.length;
+        if(!appState.playlists.some(p=>p.id===appState.activePlaylistId))appState.activePlaylistId=appState.playlists[0]?.id||null;
         let imported = 0;
-        for (const remote of (data.playlists || [])) {
+        for (const remote of data.playlists) {
+          const cached=appState.playlists.find(p=>p.id==='cloud-'+remote.id);
+          if(cached&&cached.url===remote.payload&&cached.type===remote.type){cached.name=remote.name||cached.name;imported++;continue;}
+          try{
           if (!remote.payload) continue;
           let items;
           if (remote.payload.startsWith('#GALAXSTREAM_SOURCE:')) {
@@ -918,18 +931,27 @@
           if (existing >= 0) appState.playlists[existing] = cloudPlaylist;
           else appState.playlists.unshift(cloudPlaylist);
           imported++;
+          }catch(error){console.warn('Falha ao importar lista remota',error);}
         }
-        if (imported) {
-          appState.activePlaylistId = appState.playlists.find(x => x.id.startsWith('cloud-'))?.id || appState.activePlaylistId;
-          navigateTo(currentScreen);
-          showToast(`${imported} lista(s) sincronizada(s) com sucesso!`);
+        const complete=data.playlists.every(p=>appState.playlists.some(x=>x.id==='cloud-'+p.id&&x.url===p.payload));
+        if(complete)cloudRevision=Number(data.revision);
+        if (imported||removed) {
+          if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;
+          if(['home','lists'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen);
+          if(!automatic)showToast(`${imported} lista(s) sincronizada(s); ${removed} removida(s).`);
         } else {
-          showToast('Conectado à nuvem. Nenhuma lista remota encontrada.', 'info');
+          if(!automatic)showToast('Conectado à nuvem. Nenhuma lista remota encontrada.', 'info');
         }
       } catch (err) {
         console.warn('Sincronização remota indisponível:', err);
-        showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');
+        if(!automatic)showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');
       }
+      }finally{cloudSyncBusy=false;}
+    }
+    async function pollCloudRevision(){
+      if(cloudPollBusy||cloudSyncBusy||document.hidden||!appState.macAddress||!appState.deviceKey||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;
+      cloudPollBusy=true;
+      try{const r=await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
     }
 
     const playbackImports = new Map();
@@ -2922,6 +2944,7 @@
       navigateTo('home');
       window.finishLumiaSplash();
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
+      pollCloudRevision();setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
       sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);
