@@ -2944,6 +2944,10 @@
       navigateTo('home');
       window.finishLumiaSplash();
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
+      // Register the displayed 10-character portal identifier using the existing private device credential.
+      if(appState.macAddress&&appState.deviceKey){
+        fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
+      }
       pollCloudRevision();setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
