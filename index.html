@@ -2135,7 +2135,7 @@
     function refreshDeviceFooter() {
       const keyEl = document.getElementById('footer-device-key');
       const macEl = document.getElementById('footer-mac-address');
-      if (keyEl) keyEl.textContent = appState.deviceKey ? String(appState.deviceKey).slice(-15) : 'Não configurada';
+      if (keyEl) keyEl.textContent = appState.deviceKey ? String(appState.deviceKey).slice(-10) : 'Não configurada';
       if (macEl) macEl.textContent = appState.macAddress || 'Não configurado';
       updateDeviceFooterHeight();
     }
@@ -2243,7 +2243,7 @@
       ]);
       addGroup('Informações do dispositivo',[
         ['MAC virtual',appState.macAddress||tr('Não configurada')],
-        ['Chave do dispositivo:',appState.deviceKey?String(appState.deviceKey).slice(-15):tr('Não configurada')],
+        ['Chave do dispositivo:',appState.deviceKey?String(appState.deviceKey).slice(-10):tr('Não configurada')],
         ['Área da tela',document.documentElement.clientWidth+' × '+document.documentElement.clientHeight]
       ]);
     }
