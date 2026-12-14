@@ -1791,7 +1791,7 @@
     // -------------------------------------------------------------------------
     // TELA 5: LISTAS & ADICIONAR LISTA DE REPRODUÇÃO (URL, ARQUIVO, #EXTM3U, XC)
     // -------------------------------------------------------------------------
-    let listSearch='',listFilter='all',listSort='active',listSyncBusy=false;
+    let listSyncBusy=false;
     function playlistKind(pl){return pl.id.startsWith('cloud-')?'cloud':pl.type==='xc'?'xc':'m3u';}
     function playlistCounts(pl){const counts={canais:0,filmes:0,series:0,total:0};for(const i of pl.items||[]){counts.total++;if(['canais','filmes','series'].includes(i.type))counts[i.type]++;}return counts;}
     function visiblePlaylistRows(lists,query,filter,sort,active){const q=String(query||'').trim().toLocaleLowerCase(currentLocale());return lists.map((pl,index)=>({pl,index,kind:playlistKind(pl),counts:playlistCounts(pl)})).filter(x=>(filter==='all'||x.kind===filter)&&(!q||String(x.pl.name||'').toLocaleLowerCase(currentLocale()).includes(q))).sort((a,b)=>Number(b.pl.id===active)-Number(a.pl.id===active)|| (sort==='name'?String(a.pl.name).localeCompare(String(b.pl.name),currentLocale()):sort==='size'?b.counts.total-a.counts.total:a.index-b.index));}
@@ -1809,11 +1809,6 @@
               <button id="list-pair" class="tv-focusable col-span-2 sm:col-span-1 min-h-[52px] rounded-xl bg-white/10 border border-white/20 font-bold px-3 py-3 text-sm"></button>
             </div>
             <section class="rounded-2xl bg-slate-950/55 border border-white/15 p-3 space-y-3">
-              <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
-                <input id="list-search" type="search" class="tv-focusable w-full min-w-0 rounded-xl border border-white/20 bg-slate-900 px-3 py-3 text-sm" autocomplete="off"/>
-                <select id="list-sort" class="tv-focusable rounded-xl border border-white/20 bg-slate-900 px-3 py-3 text-sm"></select>
-              </div>
-              <div id="list-filters" class="flex flex-wrap gap-2"></div>
               <p id="list-result" class="text-xs text-white/70" role="status" aria-live="polite"></p>
               <div id="list-cards" class="space-y-3"></div>
             </section>
@@ -1827,7 +1822,7 @@
       container.querySelector('#lists-back').setAttribute('aria-label',tr('Voltar'));
       const put=(id,value)=>{$(id).textContent=value;};
       const node=(tag,cls,value)=>{const el=document.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el;};
-      const labels={all:'Todas',xc:'Conta XC',m3u:'M3U',cloud:'Nuvem'};if(!Object.prototype.hasOwnProperty.call(labels,listFilter))listFilter='all';
+      const labels={xc:'Conta XC',m3u:'M3U',cloud:'Nuvem'};
       const action=(label,fn,cls='bg-white/10 border-white/15')=>{const b=node('button','tv-focusable min-h-[42px] px-3 py-2 rounded-lg border font-bold text-xs '+cls,tr(label));b.type='button';b.onclick=fn;return b;};
       put('lists-title',tr('Minhas listas'));put('lists-subtitle',tr('Organize suas listas e escolha o conteúdo que deseja assistir.'));
       put('list-add','＋ '+tr('Adicionar lista'));put('list-sync','↻ '+tr(listSyncBusy?'Sincronizando…':'Sincronizar'));put('list-pair','▣ '+tr('Vincular pelo celular'));
@@ -1837,15 +1832,11 @@
       $('list-pair').onclick=()=>{refreshingPlaylistId=null;navigateTo('add-playlist');requestAnimationFrame(()=>document.getElementById('tv-pairing-qr')?.scrollIntoView({block:'center'}));};
       $('list-device-settings').onclick=()=>{settingsSection=0;navigateTo('settings');};
       $('list-sync').disabled=listSyncBusy;$('list-sync').onclick=async()=>{if(listSyncBusy)return;listSyncBusy=true;$('list-sync').disabled=true;put('list-sync',tr('Sincronizando…'));try{await syncActivePlaylist();}finally{listSyncBusy=false;if(currentScreen==='lists')renderListsScreen(document.getElementById('app-main'));}};
-      const search=$('list-search'),sort=$('list-sort'),filters=$('list-filters'),cards=$('list-cards');
-      search.placeholder=tr('Buscar lista');search.setAttribute('aria-label',tr('Buscar lista'));search.value=listSearch;
-      for(const [value,label] of [['active','Ativa primeiro'],['name','Nome A–Z'],['size','Mais conteúdos']]){const o=node('option','',tr(label));o.value=value;sort.appendChild(o);}sort.value=listSort;sort.setAttribute('aria-label',tr('Ordenar listas'));
-      function drawFilters(){filters.replaceChildren();for(const [key,label] of Object.entries(labels)){const b=action(label,()=>{listFilter=key;drawFilters();drawCards();setFocusedElement(filters.querySelector('[data-filter="'+key+'"]'));},key===listFilter?'bg-white text-slate-950 border-white':'bg-white/5 border-white/15');b.dataset.filter=key;b.setAttribute('aria-pressed',String(key===listFilter));filters.appendChild(b);}}
+      const cards=$('list-cards');
       function drawCards(){
-        const rows=visiblePlaylistRows(appState.playlists,listSearch,listFilter,listSort,appState.activePlaylistId);
-        cards.replaceChildren();put('list-result',rows.length.toLocaleString(currentLocale())+' / '+appState.playlists.length.toLocaleString(currentLocale())+' '+tr('listas'));
+        const rows=visiblePlaylistRows(appState.playlists,'','all','active',appState.activePlaylistId);
+        cards.replaceChildren();put('list-result',rows.length.toLocaleString(currentLocale())+' '+tr('listas'));
         if(!appState.playlists.length){const empty=node('div','p-6 text-center rounded-xl border border-dashed border-white/20 text-white/70',tr('Nenhuma lista cadastrada. Adicione uma lista ou sincronize com a nuvem.'));cards.appendChild(empty);empty.appendChild(action('Adicionar lista',()=>{refreshingPlaylistId=null;addPlaylistMode='m3u';navigateTo('add-playlist');},'bg-white text-slate-950 border-white mt-3 block mx-auto'));return;}
-        if(!rows.length){const empty=node('div','p-6 text-center rounded-xl border border-dashed border-white/20 text-white/70',tr('Nenhuma lista encontrada.'));cards.appendChild(empty);empty.appendChild(action('Limpar filtros',()=>{listSearch='';listFilter='all';search.value='';drawFilters();drawCards();setFocusedElement(search);},'bg-white/10 border-white/20 mt-3 block mx-auto'));return;}
         for(const {pl,index,kind,counts} of rows){
           const active=pl.id===appState.activePlaylistId,local=kind==='xc'||kind==='m3u';
           const card=node('article','rounded-xl p-3 sm:p-4 border '+(active?'border-emerald-400/70 bg-emerald-950/30':'border-white/15 bg-slate-950/65'));
@@ -1862,7 +1853,7 @@
           const details=node('div','hidden mt-3 pt-3 border-t border-white/15');card.append(actions,details);cards.appendChild(card);
         }
       }
-      search.oninput=()=>{listSearch=search.value;drawCards();};sort.onchange=()=>{listSort=sort.value;drawCards();};drawFilters();drawCards();
+      drawCards();
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
