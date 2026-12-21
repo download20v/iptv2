@@ -665,7 +665,7 @@
       let pendingMeta = null;
 
       lines.forEach((rawLine, index) => {
-        if (items.length >= 100000) return;
+        if (items.length >= 500000) return;
         const line = rawLine.trim();
         if (!line) return;
 
@@ -724,7 +724,7 @@
     }
 
     // Parser incremental: evita carregar toda a M3U e todas as linhas simultaneamente na memória.
-    async function parseM3UResponse(response, maxItems = 100000) {
+    async function parseM3UResponse(response, maxItems = 500000) {
       if (!response || !response.ok || !response.body) throw new Error('O servidor não disponibilizou a transmissão da lista.');
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
@@ -927,12 +927,12 @@
               body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
             });
             if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
-            items = await parseM3UResponse(streamed, 100000);
+            items = await parseM3UResponse(streamed, 500000);
           } else {
             const raw = /^\s*#EXTM3U/i.test(remote.payload) || /^\s*#EXTINF:/im.test(remote.payload)
               ? remote.payload
               : null;
-            items = raw===null ? await importPlaybackSource(remote.payload) : parseM3UText(raw).slice(0, 100000);
+            items = raw===null ? await importPlaybackSource(remote.payload) : parseM3UText(raw).slice(0, 500000);
           }
           if (!items.length) continue;
           const id = 'cloud-' + remote.id;
