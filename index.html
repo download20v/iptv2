@@ -1028,7 +1028,7 @@
     function openCurrentChannelVlc(){const v=document.getElementById('epg-mini-player');if(!/Android/i.test(navigator.userAgent)){showToast('A abertura externa do VLC está disponível no Android.','info');return;}let u;try{u=new URL(v?._authorizedMediaUrl||'');if(!isAuthorizedProxyMedia(u))throw Error();}catch(_){showToast('Aguarde a autorização do canal ou renove a lista.','error');return;}u.search='';u.hash='';const fallback=encodeURIComponent('https://play.google.com/store/apps/details?id=org.videolan.vlc');if(miniHls){miniHls.destroy();miniHls=null;}const status=document.getElementById('mini-status-label');if(status)status.textContent='Reprodução externa VLC';document.getElementById('mini-retry-channel')?.classList.remove('hidden');location.href='intent://'+u.host+u.pathname+'#Intent;scheme=https;action=android.intent.action.VIEW;type=video/*;package=org.videolan.vlc;S.browser_fallback_url='+fallback+';end';}
     function liveEnginePlan(hint,mode,preference,supported,proxy){
       const primary=hint==='hls'?(supported.nativeHls?['native','hls']:['hls','native']):hint==='ts'||hint==='flv'?['ts','hls','native']:hint==='dash'?['dash','native']:hint==='file'?['native']:preference==='ts'?['ts','hls','native']:['hls','ts','native'];
-      const order=mode==='native'?['native',...primary]:mode==='ffmpeg'&&proxy?['ffmpeg',...primary]:primary;
+      const order=mode==='native'?['native',...primary]:mode==='ffmpeg'&&proxy&&['ts','flv'].includes(hint)?['ffmpeg',...primary]:primary;
       return [...new Set(order)].filter(k=>k==='native'||(k==='ffmpeg'?proxy&&supported.ts:supported[k]));
     }
     async function liveSessionInfo(url){
