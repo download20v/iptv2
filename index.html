@@ -968,7 +968,7 @@
     const playbackImports = new Map();
     const temporaryPlaylistSources = new Map();
     let refreshingPlaylistId=null;
-    function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;const connection=document.getElementById('new-pl-connection');if(connection)connection.value=pl.direct?'direct':'proxy';}
+    function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;}
     function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
     function streamFormatHint(raw){try{const u=new URL(raw),p=u.pathname.toLowerCase(),f=(u.searchParams.get('format')||u.searchParams.get('output')||'').toLowerCase();if(/\.m3u8?$/.test(p)||['hls','m3u8'].includes(f))return 'hls';if(/\.mpd$/.test(p)||f==='mpd')return 'dash';if(/\.flv$/.test(p)||f==='flv')return 'flv';if(/\.(mp4|m4v|mkv|webm|mov|avi|mp3|aac|m4a|ogg|ogv)$/.test(p)||['mp4','m4v','mkv','webm','mov','avi','mp3','aac','m4a','ogg','ogv'].includes(f))return 'file';if(/\.ts$/.test(p)||['ts','mpegts'].includes(f)||/\/live\/[^/]+\/[^/]+\/\d+$/.test(p))return 'ts';}catch(_){}return 'auto';}
     function streamEngineOrder(hint,mode,preference,supported){if(mode==='native')return ['native'];let order=hint==='dash'?['dash','native']:hint==='file'?['native']:hint==='hls'?(supported.nativeHls?['native','hls','ts']:['hls','native','ts']):hint==='ts'||hint==='flv'?['ts','native','hls']:['hls','ts','native'];if(hint==='auto'&&['hls','ts'].includes(preference))order=[preference,...order.filter(x=>x!==preference)];return order.filter(x=>x==='native'||!!supported[x]);}
@@ -1936,9 +1936,6 @@
 
               ${addPlaylistMode === 'm3u' ? `
                 <input id="new-pl-url" autocomplete="off" autocapitalize="none" spellcheck="false" type="url" placeholder="URL M3U / M3U8 (ex: https://iptv-org.github.io/iptv/countries/br.m3u)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs md:text-sm border-2 border-white/20" />
-                <label class="block text-xs font-bold text-white/85" for="new-pl-connection">Modo de conexão</label>
-                <select id="new-pl-connection" class="tv-focusable w-full min-w-0 bg-slate-900 text-white border border-white/20 rounded-xl px-3 py-3 text-sm"><option value="proxy">Proxy autorizado (HTTP / HTTPS)</option><option value="direct">Direta HTTPS (CORS autorizado pelo fornecedor)</option></select>
-                <p class="text-xs text-white/75 break-words">Escolha a conexão permitida pelo fornecedor. No modo direto, o endereço fica apenas na memória da sessão. Não há troca automática de rota após recusa de acesso.</p>
                 <input id="new-pl-epg" type="url" placeholder="URL EPG Externo (Opcional)" class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
 
               ` : addPlaylistMode === 'file' ? `
@@ -2079,14 +2076,13 @@
 
         if (addPlaylistMode === 'm3u') {
           urlLabel = document.getElementById('new-pl-url').value.trim();
-          direct=document.getElementById('new-pl-connection')?.value==='direct';
-          temporarySource=direct?{direct:true,url:urlLabel}:urlLabel;
-          if(direct){setLoaderStatus('Importando diretamente por HTTPS…');const data=await importDirectHttps(urlLabel);parsedItems=data.items;if(data.skipped)showToast(data.skipped+' endereços não HTTPS foram omitidos.','info');}else{
+          direct=false;
+          temporarySource=urlLabel;
           setLoaderStatus('Importando lista pelo servidor seguro…');
           const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
           const result=await response.json();
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
-          parsedItems=parseM3UText(result.playlist);}
+          parsedItems=parseM3UText(result.playlist);
         } else if (addPlaylistMode === 'xc') {
           const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
           const user = document.getElementById('new-xc-user').value.trim();
