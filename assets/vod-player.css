@@ -1,0 +1,104 @@
+/* LumiaPlay VOD overlay — independent of the existing live-TV controls. */
+#vod-controls[hidden],#player-prev-item[hidden],#player-next-item[hidden]{display:none!important}
+#vod-controls{position:absolute;z-index:22;left:0;right:0;bottom:0;padding:.9rem 1rem 1rem;padding:.9rem var(--tv-safe-x,1rem) calc(1rem + env(safe-area-inset-bottom,0px));color:#fff;background:linear-gradient(transparent,rgba(7,12,26,.94) 28%);}
+#vod-status{font-size:.8rem;font-weight:600;color:#d9e8ff;min-height:1.2em;text-align:center;overflow-wrap:break-word}
+.vod-timeline{display:flex;align-items:center;padding:.3rem 0;direction:ltr}
+.vod-timeline span{min-width:3.8rem;text-align:center;font-size:.9rem;font-weight:700;font-variant-numeric:tabular-nums}
+#vod-seek{flex:1 1 0;min-width:0;width:100%;margin:0 .6rem;min-height:2rem;accent-color:#92d6ff;cursor:pointer}
+#vod-seek:disabled{opacity:.4;cursor:default}
+#vod-seek.is-focused{outline:2px solid white;outline-offset:2px;border-radius:8px}
+.vod-control-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
+.vod-control{display:inline-block;background:#26354e;color:#fff;border:1px solid #6b8ba8;border-radius:.65rem;margin:.2rem;padding:.55rem .85rem;min-height:2.5rem;font-size:.8rem;font-weight:800;cursor:pointer}
+.vod-control:disabled{opacity:.42;cursor:default}
+.vod-control.vod-play{background:#f5f7ff;color:#141b32;border-color:#fff;min-width:8rem}
+#video-player-overlay[data-vod-mode="true"] #player-badge{background:#6242a3}
+#video-player-overlay[data-vod-mode="true"] #player-top-bar{z-index:23}
+#video-player-overlay[data-vod-chrome="hidden"] #player-top-bar,#video-player-overlay[data-vod-chrome="hidden"] #vod-controls{visibility:hidden;pointer-events:none}
+#vod-controls button:focus-visible,#vod-seek:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.vod-poster-progress{position:absolute;bottom:0;left:0;right:0;padding:.45rem;background:rgba(7,12,26,.88);font-size:.68rem;font-weight:700;color:#f1f7ff}
+.vod-progress-track{height:4px;margin-top:.3rem;overflow:hidden;border-radius:4px;background:rgba(255,255,255,.3)}
+.vod-progress-track i{display:block;height:100%;background:#92d6ff}
+.vod-resume-detail{margin-top:1rem;padding:.7rem;border-radius:.7rem;background:rgba(127,154,255,.13);color:#e2edff;font-size:.82rem}
+.vod-resume-detail strong,.vod-resume-detail span{display:block}
+.vod-episode-status{display:block;color:#a9e2ff;font-size:.7rem;margin-top:.25rem;font-weight:600}
+.vod-home-resume{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:.3rem .6rem .6rem;color:#eaf5ff;flex-shrink:0;font-size:.85rem}
+.vod-home-resume strong{margin-right:.6rem}.vod-home-resume>div{display:flex}
+.vod-home-button{margin:.15rem;padding:.45rem .8rem;background:rgba(255,255,255,.1);border:1px solid #a7bde4;border-radius:.6rem;font-weight:700;color:#fff}
+@media(max-width:700px){
+ #vod-controls{padding:.5rem .35rem .5rem}
+ .vod-timeline span{min-width:2.8rem;font-size:.75rem}
+ .vod-control{font-size:.72rem;min-height:36px;padding:.35rem .55rem;margin:.15rem}
+ .vod-control.vod-play{min-width:6rem}
+ #vod-status{font-size:.7rem}
+}
+@media(max-height:450px) and (orientation:landscape){
+ #vod-controls{padding:.15rem .45rem}
+ .vod-control{min-height:30px;padding:.25rem .5rem}
+ .vod-timeline{padding:0}
+ .vod-home-resume{padding:.15rem}
+}
+
+#vod-reconnect[hidden]{display:none!important}
+
+/* VOD catalog layout: no fixed sidebar that steals the poster area on phones. */
+#app-main .vod-catalog,#app-main .vod-catalog-body,#app-main .vod-results{min-width:0;min-height:0}
+#app-main .vod-catalog-header{flex-shrink:0}
+#app-main .vod-catalog-search{min-width:0}
+#vod-search{min-width:0}
+#app-main .vod-title-card{min-width:0;max-width:100%}
+#app-main .vod-title-name{width:100%;white-space:normal;overflow-wrap:break-word;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
+#app-main .vod-title-poster img{display:block}
+#app-main .vod-dialog-panel{min-width:0;max-height:90%;overscroll-behavior:contain}
+#app-main .vod-dialog-panel h2{overflow-wrap:break-word}
+#app-main .vod-episode-status{white-space:normal}
+html[data-legacy-grid=true] #app-main .vod-title-grid{display:flex;flex-wrap:wrap}
+html[data-legacy-grid=true] #app-main .vod-title-grid>.vod-title-card{width:24%;margin:.3%}
+html[data-legacy-ratio=true] #app-main .vod-title-poster{height:0;padding-top:150%}
+html[data-legacy-ratio=true] #app-main .vod-title-poster>img{position:absolute;inset:0;top:0;left:0;width:100%;height:100%}
+@media(max-width:700px) and (orientation:portrait){
+ #app-main .vod-catalog-header{flex-wrap:wrap;padding:.6rem .7rem .35rem;gap:.4rem}
+ #app-main .vod-catalog-brand{flex:1 1 100%}
+ #app-main .vod-catalog-clock{display:none!important}
+ #app-main .vod-catalog-search{flex:1 1 100%;width:100%;max-width:none;justify-content:stretch;gap:.35rem}
+ #vod-search{flex:1 1 0;max-width:none;padding:.6rem .45rem}
+ #vod-sort{flex:0 1 auto;max-width:46%;white-space:normal;font-size:.68rem;padding:.45rem}
+ #app-main .vod-catalog-body{flex-direction:column;gap:.4rem;padding:.3rem .6rem .7rem;min-height:0}
+ #app-main .vod-categories{display:flex;align-items:stretch;overflow-x:auto;overflow-y:hidden;white-space:nowrap;width:100%;height:auto;flex:0 0 auto;padding:.2rem .1rem .35rem}
+ #app-main .vod-categories>button{flex:0 0 auto;width:auto;margin:0 .25rem 0 0!important;min-height:40px;padding:.45rem .7rem;white-space:nowrap}
+ #app-main .vod-results{width:100%;height:auto;flex:1 1 0;min-height:0;padding:0;overflow-x:hidden}
+ #app-main .vod-title-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;padding:.15rem}
+ #app-main .vod-title-card{padding:.15rem;align-items:stretch}
+ #app-main .vod-title-name{font-size:.8rem}
+ #app-main .vod-dialog-panel{padding:.9rem;gap:.7rem;max-height:90%;width:100%;overflow-y:auto}
+ #app-main .vod-dialog-panel>img{width:6.5rem;max-width:32vw}
+ #app-main .vod-dialog-panel h2{font-size:1.2rem}
+ #app-main .vod-dialog-panel [data-vod-primary],#app-main .vod-dialog-panel [data-vod-favorite]{min-height:42px}
+ html[data-legacy-grid=true] #app-main .vod-title-grid>.vod-title-card{width:48%;margin:1%}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar{padding:.45rem .5rem;gap:.35rem}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar>div:first-child{flex:1 1 100%}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar>div:last-child{flex:1 1 100%;justify-content:flex-end;gap:.25rem}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar>div:last-child button{font-size:.7rem;padding:.35rem .5rem}
+ .vod-control{min-height:42px}
+ #vod-status{max-height:3.3em;overflow-y:auto}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #app-main .vod-catalog-header{padding:.25rem .5rem;gap:.35rem}
+ #app-main .vod-catalog-clock{display:none!important}
+ #app-main .vod-catalog-search{max-width:none;gap:.3rem}
+ #vod-search{padding:.3rem .5rem}
+ #vod-sort{white-space:normal;max-width:42%;padding:.3rem .5rem;font-size:.7rem}
+ #app-main .vod-catalog-body{padding:.15rem .5rem .35rem;gap:.5rem}
+ #app-main .vod-categories{width:24%;min-width:100px}
+ #app-main .vod-categories>button{padding:.35rem .5rem}
+ #app-main .vod-title-grid{gap:.35rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+ html[data-legacy-grid=true] #app-main .vod-title-grid>.vod-title-card{width:32%;margin:.5%}
+ #app-main .vod-dialog-panel{padding:.6rem;gap:.5rem}
+ #app-main .vod-dialog-panel>img{display:none}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar{padding:.25rem .45rem;gap:.25rem}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar>div:last-child{gap:.2rem}
+ #video-player-overlay[data-vod-mode=true] #player-top-bar>div:last-child button{min-height:30px;padding:.2rem .4rem;font-size:.67rem}
+}
+/* Keep VOD black and aspect-ratio-safe even if the utility CSS CDN is unavailable. */
+#video-player-overlay[data-vod-mode=true]{background:#000}
+#video-player-overlay[data-vod-mode=true] #tv-video-element{display:block;width:100%;height:100%;background:#000;object-fit:contain}
+#video-player-overlay[data-vod-mode=true] #vod-status{overflow-wrap:anywhere}
