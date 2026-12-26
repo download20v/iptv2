@@ -1,0 +1,87 @@
+/* Layout-only overrides; original palette and component styles remain intact. */
+html,body {width:100%;margin:0;overflow:hidden;}
+#app-header,#app-footer,#sports-ticker {min-width:0;flex-shrink:0;}
+#app-main {min-width:0;min-height:0;}
+#app-header {padding-left:1rem;padding-right:1rem;}
+#app-footer {padding:7px 12px; padding-bottom:calc(7px + env(safe-area-inset-bottom,0px));}
+#footer-device-key,#footer-mac-address {white-space:normal;word-break:break-all;overflow-wrap:break-word;}
+.footer-identity-row:first-child {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;}
+#footer-device-key {min-width:0;max-width:100%;}
+#video-player-overlay {top:0;left:0;right:0;bottom:0;bottom:var(--device-footer-height,0px);}
+#tv-video-element {width:100%;height:100%;object-fit:contain;}
+#player-top-bar {left:0;right:0;flex-wrap:wrap;}
+#player-top-bar>div:first-child {flex:1 1 12rem;min-width:0;}
+#player-top-bar>div:last-child {max-width:100%;flex-wrap:wrap;}
+#player-options {right:.5rem;right:var(--tv-safe-x,.5rem);max-width:calc(100% - 1rem);}
+#web-portal-modal-box {max-height:85vh;overflow-y:auto;}
+#notification-drawer {max-width:100%;}
+#highlight-toolbar>div {min-width:0;flex-wrap:wrap;}
+#highlight-title {white-space:normal;}
+.home-card-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));}
+.home-card-grid>button {min-width:0;}
+.home-main-card {max-width:10.3125rem;}
+.home-card-area {min-height:0;overflow-y:auto;align-items:safe center;}
+.settings-panel,.settings-nav {min-width:0;min-height:0;overflow-y:auto;overflow-wrap:break-word;}
+.pairing-qr-frame {max-width:100%;}
+#tv-pairing-qr {max-width:100%;}
+#tv-pairing-qr img,#tv-pairing-qr canvas {max-width:100%;height:auto;}
+@media(min-width:901px) and (min-height:500px){
+ #app-header,#app-main,#sports-ticker {padding-left:1rem;padding-right:1rem;padding-left:var(--tv-safe-x,1rem);padding-right:var(--tv-safe-x,1rem);}
+ html[data-tv-device=true] #app-header,html[data-tv-device=true] #app-main,html[data-tv-device=true] #sports-ticker {padding-left:2.5vw;padding-right:2.5vw;}
+ #app-footer {padding:.35rem 1rem;font-size:.75rem;}
+ html[data-tv-device=true] #app-footer {padding-left:2.5vw;padding-right:2.5vw;padding-bottom:2vh;}
+ #tv-pairing-qr {width:17.5rem;height:17.5rem;}
+}
+@media(max-width:700px){
+ #app-header {padding:6px 10px;gap:4px;}
+ #app-header>div:last-child {flex-wrap:wrap;}
+ #app-footer {padding:4px 8px;font-size:11px;}
+ #footer-device-key {white-space:normal;}
+ .footer-identity-row:first-child {justify-content:center;}
+ .home-card-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+ .home-card-area {align-items:flex-start;padding-top:10px;padding-bottom:10px;}
+ .live-layout {grid-template-columns:minmax(0,38%) minmax(0,1fr);}
+ .live-channel-row,.live-player-panel .live-controls button {font-size:12px;}
+ .live-player-panel .live-controls button {min-height:36px;}
+ #player-top-bar {padding:6px;}
+ #player-top-bar>div:last-child button {min-height:36px;}
+ #tv-pairing-qr {width: min(224px,65vw);height:min(224px,65vw);}
+}
+@media(max-width:360px){
+ .settings-columns {grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:4px;}
+ .settings-panel {padding:.35rem;}
+ .home-main-card {max-width:7.5rem;}
+ #app-header>div:last-child button {width:2.25rem;height:2.25rem;}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #app-header {padding-top:4px;padding-bottom:4px;}
+ #app-footer {padding:3px 8px;font-size:10px;flex-direction:row;}
+ #sports-ticker {padding-top:2px;padding-bottom:2px;max-height:26vh;overflow-y:auto;}
+ .home-card-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+ .home-main-card {max-width:5rem;}
+ .home-main-card svg {width:2.5rem;height:2.5rem;}
+ .home-card-area {align-items:flex-start;}
+}
+/* Explicit flex alternatives for engines without standard Grid. */
+html[data-legacy-grid=true] .home-card-grid {display:flex;flex-wrap:wrap;justify-content:center;}
+html[data-legacy-grid=true] .home-card-grid>button {width:24%;padding:4px;}
+html[data-legacy-grid=true] .live-layout {display:flex;flex-direction:row;}
+html[data-legacy-grid=true] .live-categories {flex:0 0 21%;}
+html[data-legacy-grid=true] .live-channels {flex:0 0 24%;}
+html[data-legacy-grid=true] .live-player-panel {flex:1 1 0;overflow-y:auto;}
+html[data-legacy-grid=true] .live-days {flex:0 0 3rem;}
+html[data-legacy-grid=true] .settings-columns {display:flex;}
+html[data-legacy-grid=true] .settings-nav {flex:0 0 40%;}
+html[data-legacy-grid=true] .settings-panel {flex:1 1 0;}
+html[data-legacy-grid=true] .pairing-panel {display:flex;flex-wrap:wrap;}
+html[data-legacy-grid=true] .pairing-copy {flex:1 1 12rem;}
+html[data-legacy-ratio=true] .home-main-card {height:10rem;}
+html[data-legacy-ratio=true] .live-preview {height:25vh;}
+@media(max-width:700px){
+ html[data-legacy-grid=true] .home-card-grid>button {width:48%;}
+ html[data-legacy-grid=true] .live-layout {flex-direction:column;overflow-y:auto;}
+ html[data-legacy-grid=true] .live-categories,html[data-legacy-grid=true] .live-channels,html[data-legacy-grid=true] .live-player-panel {flex:0 0 auto;min-height:8rem;max-height:40vh;overflow-y:auto;}
+ html[data-legacy-grid=true] .live-days {flex:0 0 auto;}
+ html[data-legacy-ratio=true] .home-main-card {height:7rem;}
+}
+@media(max-height:500px) and (orientation:landscape){html[data-legacy-grid=true] .home-card-grid>button {width:24%;}html[data-legacy-ratio=true] .home-main-card {height:5rem;}}
