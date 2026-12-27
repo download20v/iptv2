@@ -891,6 +891,7 @@
     }
 
     let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false;
+    let preferredCloudPlaylistId=null;
     async function syncActivePlaylist(automatic=false) {
       if(cloudSyncBusy)return;
       cloudSyncBusy=true;
@@ -950,6 +951,7 @@
         const complete=data.playlists.every(p=>appState.playlists.some(x=>x.id==='cloud-'+p.id&&x.url===p.payload));
         if(complete)cloudRevision=Number(data.revision);
         if (imported||removed) {
+          if(preferredCloudPlaylistId&&appState.playlists.some(p=>p.id===preferredCloudPlaylistId)){appState.activePlaylistId=preferredCloudPlaylistId;preferredCloudPlaylistId=null;await persistImportedLists();}
           if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;
           if(['home','lists'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen);
           if(!automatic)showToast(`${imported} lista(s) sincronizada(s); ${removed} removida(s).`);
@@ -1007,7 +1009,7 @@
           const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url.trim()));
           const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
           const hint=streamFormatHint(url);const format=hint==='hls'?'m3u8':hint==='dash'?'mpd':hint==='ts'?'mpegts':hint==='file'?'mp4':hint;
-          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});
+          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP (401|410)\b/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});
         };
         const fail=e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');};
         resolve().catch(fail);
@@ -1897,8 +1899,9 @@
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
     async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
-    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||saved.active!==appState.activePlaylistId)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
+    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];if(typeof saved.active==='string'&&saved.active.startsWith('cloud-'))preferredCloudPlaylistId=saved.active;appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||(!preferredCloudPlaylistId&&saved.active!==appState.activePlaylistId))await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
+      preferredCloudPlaylistId=null;
       appState.activePlaylistId = plId;
       persistImportedLists();
       const pl = getActivePlaylist();
@@ -2973,7 +2976,7 @@
       if(appState.macAddress&&appState.deviceKey){
         fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
       }
-      pollCloudRevision();setInterval(pollCloudRevision,20000);
+      syncActivePlaylist(true).finally(()=>pollCloudRevision());setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
       sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);
