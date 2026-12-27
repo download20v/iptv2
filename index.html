@@ -236,7 +236,10 @@
     .pairing-qr-frame { min-width:0; max-width:100%; }
     #tv-pairing-qr { max-width:100%; flex-shrink:1; }
     #tv-pairing-qr img, #tv-pairing-qr canvas { max-width:100%; object-fit:contain; }
-    #tv-pairing-status { overflow-wrap:anywhere; }
+    #tv-pairing-status { overflow-wrap:anywhere; word-wrap:break-word; }
+    #app-main { min-height:0; min-width:0; }
+    .pairing-copy { min-width:0; }
+    @media(max-height:540px) and (orientation:landscape){ .pairing-panel { gap:.75rem; padding:.75rem; } #tv-pairing-qr { width:160px; height:160px; width:clamp(100px,32vh,220px); height:clamp(100px,32vh,220px); } .pairing-qr-frame { padding:8px; } }
     @media(max-width:639px){ .pairing-panel { grid-template-columns:minmax(0,1fr); gap:1rem; padding:1rem; margin-top:1rem; } .pairing-qr-frame { justify-self:center; } #tv-pairing-qr { width:224px; height:224px; width:min(224px,65vw); height:min(224px,65vw); } }
     .live-layout { display:grid; grid-template-columns:minmax(140px,21%) minmax(155px,24%) minmax(0,1fr) 52px; grid-template-rows:minmax(0,1fr); grid-template-areas:"categories channels player days"; min-height:0; gap:0; overflow:hidden; }
     .live-categories { grid-area:categories; }
@@ -1016,7 +1019,7 @@
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
       const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
-      if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
+      if(!canRefresh){const localExpired=pl&&!pl.id.startsWith('cloud-')&&!source&&/^https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url);return attachResolvedStream(videoEl,url,onReady,reason=>{if(onError)onError(localExpired&&/HTTP (401|410)\b|sessão expirada/i.test(String(reason))?'Sessão expirada. Renove o acesso em Listas ou cadastre a lista pelo portal para sincronização automática.':reason);});}
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
