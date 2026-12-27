@@ -1659,6 +1659,17 @@
         return 0;
       });
 
+      if(type==='series' && selectedCategory!=='Continue assistindo' && selectedCategory!=='Favoritos'){
+        const seenSeries=new Set();
+        filtered=filtered.filter(item=>{
+          const base=episodeNumbers(item).base;
+          if(isSeriesCatalog(item)||!base)return true;
+          const key=JSON.stringify([item.category,base]);
+          if(seenSeries.has(key))return false;
+          seenSeries.add(key);return true;
+        });
+      }
+
       const now = new Date();
       const dateStr = now.toLocaleDateString(currentLocale(), { weekday: 'short', day: '2-digit', month: 'short' });
       const timeStr = formatAppClock(now);
@@ -1779,11 +1790,14 @@
     async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{let response=await fetch(item.url);if(response.status===401){const pl=getActivePlaylist(),source=temporaryPlaylistSources.get(pl?.id);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=items.find(x=>isSeriesCatalog(x)&&x.name===item.name&&x.category===item.category);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;response=await fetch(item.url);}const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
     function episodeNumbers(ep){
       const name=String(ep.name||'');
-      const m=name.match(/\bS\s*(\d+)\s*[-_. ]*E\s*(\d+)\b|\b(\d+)\s*x\s*(\d+)\b|(?:Temporada|Season)\s*(\d+)\s*[-: ]*(?:Epis[oó]dio|Episode|Ep\.?)\s*(\d+)/i);
-      const season=Number(ep.season||ep.season_number||(m&&(m[1]||m[3]||m[5]))||0);
+      const m=name.match(/(?:^|[^a-z0-9])S\s*(\d+)\s*[-_. ]*E\s*(\d+)(?!\d)|(?:^|[^a-z0-9])(\d+)\s*x\s*(\d+)(?!\d)|(?:Temporada|Season|T)\s*(\d+)\s*[-:._ ]*(?:Epis[oó]dio|Episode|Ep\.?|E)\s*(\d+)/i);
       const e=name.match(/(?:Epis[oó]dio|Episode|Ep\.?)\s*(\d+)/i);
+      const t=name.match(/(?:Temporada|Season)\s*(\d+)/i);
+      const season=Number(ep.season||ep.season_number||(m&&(m[1]||m[3]||m[5]))||(t&&t[1])||0);
       const episode=Number(ep.episode_num||ep.episode_number||(m&&(m[2]||m[4]||m[6]))||(e&&e[1])||0);
-      return {season:season>0?season:0,episode:episode>0?episode:0,base:m?name.slice(0,m.index).replace(/[\s:._-]+$/,'').trim().toLowerCase():''};
+      const marker=m||t||e;
+      const base=String(ep.series_name||(marker?name.slice(0,marker.index):'')).replace(/[\s:._-]+$/,'').trim().toLowerCase().replace(/\s+/g,' ');
+      return {season:season>0?season:0,episode:episode>0?episode:0,base};
     }
     function seriesEpisodes(item){
       let list;
@@ -1792,7 +1806,8 @@
         const base=episodeNumbers(item).base;
         list=base?((getActivePlaylist()||{}).items||[]).filter(x=>x.type==='series'&&isVisibleCategory(x)&&x.category===item.category&&episodeNumbers(x).base===base):[item];
       }
-      return list.map((ep,i)=>({ep,i,n:episodeNumbers(ep)})).sort((a,b)=>(a.n.season||Infinity)-(b.n.season||Infinity)||(a.n.episode||Infinity)-(b.n.episode||Infinity)||a.i-b.i).map(x=>x.ep);
+      const seen=new Set();
+      return list.filter(ep=>{const key=ep.url;if(!key)return true;if(seen.has(key))return false;seen.add(key);return true;}).map((ep,i)=>({ep,i,n:episodeNumbers(ep)})).sort((a,b)=>(a.n.season||Infinity)-(b.n.season||Infinity)||(a.n.episode||Infinity)-(b.n.episode||Infinity)||a.i-b.i).map(x=>x.ep);
     }
     function renderVodDetailsModal(item, type) {
       const isSeries = item.type === 'series';
