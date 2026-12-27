@@ -1,0 +1,10 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+test('inline JavaScript syntax',()=>{for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){if(m[1].trim())new vm.Script(m[1]);}});
+test('proxy JavaScript syntax',()=>{new vm.Script(fs.readFileSync(path.join(root,'stream-proxy/server.cjs'),'utf8'));});
+test('footer visibility rules',()=>{const m=html.match(/function updateFooterVisibility\(\)\s*\{[\s\S]*?\n    \}/);assert.ok(m);const footer={style:{}},player={classList:{contains:()=>true}};const ctx={document:{getElementById:id=>id==='app-footer'?footer:player},currentScreen:'home',updateDeviceFooterHeight(){}};vm.createContext(ctx);vm.runInContext(m[0],ctx);for(const screen of ['home','catalog','lists','settings','add-playlist']){ctx.currentScreen=screen;ctx.updateFooterVisibility();assert.equal(footer.style.display,screen==='home'?'flex':'none');}ctx.currentScreen='home';player.classList.contains=()=>false;ctx.updateFooterVisibility();assert.equal(footer.style.display,'none');});
