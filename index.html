@@ -1198,7 +1198,7 @@
 
       const isCatalog = screen === 'catalog';
       document.getElementById('app-header').style.display = isCatalog ? 'none' : 'flex';
-      document.getElementById('app-footer').style.display = 'flex';
+      updateFooterVisibility();
       document.body.className = `${isCatalog ? 'galax-catalog-bg' : 'galax-home-bg'} w-screen h-screen flex flex-col justify-between overflow-hidden`;
 
       applyTvPrefs();
@@ -2142,6 +2142,12 @@
     // -------------------------------------------------------------------------
     // TELA 6: CONFIGURAÇÕES & MODAL INTEGRADO DO PORTAL WEB (Portal LumiaPlay)
     // -------------------------------------------------------------------------
+    function updateFooterVisibility(){
+      const footer=document.getElementById('app-footer');
+      const player=document.getElementById('video-player-overlay');
+      if(footer)footer.style.display=currentScreen==='home'&&(!player||player.classList.contains('hidden'))?'flex':'none';
+      updateDeviceFooterHeight();
+    }
     function updateDeviceFooterHeight(){const footer=document.getElementById('app-footer');if(footer)document.documentElement.style.setProperty('--device-footer-height',footer.getBoundingClientRect().height+'px');}
     function refreshDeviceFooter() {
       const keyEl = document.getElementById('footer-device-key');
@@ -2533,6 +2539,7 @@
       const overlay = document.getElementById('video-player-overlay');
       overlay.classList.remove('hidden');
       overlay.classList.add('flex');
+      updateFooterVisibility();
       setFocusedElement(overlay.querySelector('.tv-focusable'));
 
       loadFullscreenIndex(fullPlaylistIndex);
@@ -2662,6 +2669,7 @@
       }
       overlay.classList.add('hidden');
       overlay.classList.remove('flex');
+      updateFooterVisibility();
       if(currentScreen==='home'&&homeHighlightReturnFocus){const target=homeHighlightReturnFocus;homeHighlightReturnFocus=null;if(target.isConnected)setFocusedElement(target);}
       if(currentScreen==='catalog' && catalogType==='canais'){activeLiveChannelId=fullPlaylistQueue[fullPlaylistIndex]?.id||activeLiveChannelId;renderLiveTvEpgScreen(document.getElementById('app-main'));}
     }
