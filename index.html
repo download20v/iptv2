@@ -1901,7 +1901,7 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:preferredCloudPlaylistId||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
     async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];if(typeof saved.active==='string'&&saved.active.startsWith('cloud-'))preferredCloudPlaylistId=saved.active;appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||(!preferredCloudPlaylistId&&saved.active!==appState.activePlaylistId))await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       preferredCloudPlaylistId=null;
@@ -2134,6 +2134,7 @@
         if(previous){appState.playlists[appState.playlists.indexOf(previous)]=newPl;playbackImports.delete(previous.id);}else appState.playlists.unshift(newPl);
         refreshingPlaylistId=null;
         if(temporarySource)temporaryPlaylistSources.set(newPl.id,temporarySource);
+        preferredCloudPlaylistId=null;
         appState.activePlaylistId = newPl.id;
         await persistImportedLists();
         const epgSource=document.getElementById('new-pl-epg')?.value.trim();
@@ -2495,6 +2496,7 @@
         };
         appState.playlists.unshift(pushedPl);
         temporaryPlaylistSources.set(pushedPl.id,url);
+        preferredCloudPlaylistId=null;
         appState.activePlaylistId = pushedPl.id;
         await persistImportedLists();
         showToast(`Playlist "${name}" sincronizada (${parsed.length} itens)!`);
