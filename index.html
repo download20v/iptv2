@@ -708,6 +708,9 @@
             logo: logoMatch && logoMatch[1]
               ? logoMatch[1]
               : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
+            season_number: (line.match(/\b(?:season-number|season_number|season)="(\d+)"/i)||[])[1] || '',
+            episode_number: (line.match(/\b(?:episode-number|episode_number|episode-num|episode_num|episode)="(\d+)"/i)||[])[1] || '',
+            series_name: (line.match(/\b(?:series-name|series_name)="([^"]*)"/i)||[])[1] || '',
             addedAt:catalogAddedFromMeta(line), tvgId: idMatch?.[1] || '', epg: []
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
@@ -763,6 +766,9 @@
             year: '', rating: '', seasons: 1, recent: false,
             favorite: false, continueWatching: false,
             logo: logoMatch && logoMatch[1] ? logoMatch[1] : `https://placehold.co/160x160/4c1d95/ffffff?text=${encodeURIComponent((title || 'TV').slice(0, 10))}`,
+            season_number: (line.match(/\b(?:season-number|season_number|season)="(\d+)"/i)||[])[1] || '',
+            episode_number: (line.match(/\b(?:episode-number|episode_number|episode-num|episode_num|episode)="(\d+)"/i)||[])[1] || '',
+            series_name: (line.match(/\b(?:series-name|series_name)="([^"]*)"/i)||[])[1] || '',
             addedAt:catalogAddedFromMeta(line), tvgId: idMatch?.[1] || '', epg: []
           };
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
@@ -1795,7 +1801,7 @@
       const t=name.match(/(?:Temporada|Season)\s*(\d+)/i);
       const season=Number(ep.season||ep.season_number||(m&&(m[1]||m[3]||m[5]))||(t&&t[1])||0);
       const episode=Number(ep.episode_num||ep.episode_number||(m&&(m[2]||m[4]||m[6]))||(e&&e[1])||0);
-      const marker=m||t||e;
+      const marker=[m,t,e].filter(Boolean).sort((a,b)=>a.index-b.index)[0];
       const base=String(ep.series_name||(marker?name.slice(0,marker.index):'')).replace(/[\s:._-]+$/,'').trim().toLowerCase().replace(/\s+/g,' ');
       return {season:season>0?season:0,episode:episode>0?episode:0,base};
     }
