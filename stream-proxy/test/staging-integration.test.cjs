@@ -6,10 +6,11 @@ const http=require('node:http'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../server.cjs'),'utf8');
 const playerOrigin='http://localhost:8080',proxyOrigin='http://localhost:10000';
 const env={PORT:0,LUMIAPLAY_STAGING:'1',LUMIAPLAY_PLAYER_ORIGIN:playerOrigin,LUMIAPLAY_PROXY_ORIGIN:proxyOrigin};
-const mediaAvailable=spawnSync('ffmpeg',['-version'],{stdio:'ignore'}).status===0;
+const ffmpegBinary=process.env.FFMPEG_BINARY||'ffmpeg';
+const mediaAvailable=spawnSync(ffmpegBinary,['-version'],{stdio:'ignore'}).status===0;
 let folder;
 function ffmpeg(args,options={}){
- const run=spawnSync('ffmpeg',['-hide_banner','-loglevel','error',...args],{timeout:20000,...options});
+ const run=spawnSync(ffmpegBinary,['-hide_banner','-loglevel','error',...args],{timeout:20000,...options});
  assert.equal(run.status,0,String(run.stderr||run.error||''));
  return run;
 }
