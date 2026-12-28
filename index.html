@@ -418,6 +418,20 @@
     #tv-video-element[data-lumia-aspect="cover"]{object-fit:cover!important}
     #tv-video-element[data-lumia-aspect="wide"]{position:absolute;top:50%;left:50%;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);transform:translate(-50%,-50%);object-fit:fill!important}
     #tv-video-element[data-lumia-aspect="standard"]{position:absolute;top:50%;left:50%;width:min(100vw,133.3333vh);height:min(100vh,75vw);transform:translate(-50%,-50%);object-fit:fill!important}
+    /* A narrow phone needs horizontal categories, not a fixed TV sidebar. */
+    @media(max-width:700px) and (orientation:portrait){
+      .vod-toolbar{display:flex;flex-wrap:wrap;padding:8px 10px 5px;gap:6px;flex-shrink:0}
+      .vod-search-controls{flex:1 1 100%;max-width:none;min-width:0;justify-content:flex-start}
+      .vod-search-controls input{min-width:0;flex:1 1 auto;width:0}
+      .vod-search-controls button{font-size:11px;max-width:42%;white-space:normal}
+      .vod-layout{display:flex;flex-direction:column;min-height:0;gap:6px;padding:0 8px 8px}
+      .vod-categories{display:flex;flex-direction:row;align-items:stretch;gap:6px;width:100%;height:auto;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;padding:3px 3px 6px;white-space:nowrap}
+      .vod-categories>button{width:auto;flex:0 0 auto;margin:0!important;white-space:nowrap}
+      .vod-content{width:100%;height:auto;min-width:0;min-height:0;flex:1 1 0;overflow-y:auto}
+      .vod-poster-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .vod-detail-panel{max-height:92vh;padding:12px;gap:12px;min-width:0}
+      .vod-detail-panel>img{max-width:94px}
+    }
     @media(max-width:700px){#player-options{top:7rem;max-height:calc(100% - 8rem)}#player-top-bar{flex-wrap:wrap;gap:.3rem}#player-top-bar>div:last-child{flex-wrap:wrap}}
   </style>
 </head>
@@ -620,7 +634,7 @@
     ];
 
     // Classifica itens VOD usando grupo, título e caminho real do stream (Xtream Codes).
-    function detectPlaylistItemType(group='',title='',url='',logo='',previous=''){
+    function detectPlaylistItemType(group='',title='',url='',logo='',previous='',metadata=null){
       const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
       const g=normalize(group),t=normalize(title);
       // Inspect pathname, never credentials or arbitrary query text as category labels.
@@ -635,7 +649,7 @@
       if(/\/(?:live|channels?|canais)\//.test(path))return 'canais';
       if(/\/(?:series|serie|tvshows?)\//.test(path))return 'series';
       if(/\/(?:movie|movies|filmes?|vod)\//.test(path))return 'filmes';
-      const episode=/\bs\d{1,3}\s*[-_. ]?\s*e\d{1,4}\b|\b\d{1,2}x\d{1,3}\b|\btemporada\s*\d+|\b(?:episodio|episode|ep)\s*\.?\s*\d+/i.test(t);
+      const episode=!!(metadata&&metadata.series_name&&metadata.episode_number!==''&&metadata.episode_number!=null)||!!(metadata&&metadata.season_number!==''&&metadata.season_number!=null&&metadata.episode_number!==''&&metadata.episode_number!=null)||/\bs\d{1,3}\s*[-_. ]?\s*e\d{1,4}\b|\b\d{1,2}x\d{1,3}\b|\btemporada\s*\d+|\b(?:episodio|episode|ep)\s*\.?\s*\d+/i.test(t);
       const nonstop=/(?:^|[^a-z0-9])24\s*(?:h(?:oras?|ours?)?|\/\s*7|x\s*7)(?=$|[^a-z0-9])/i;
       const liveGroup=nonstop.test(g)||/\b(?:tv\s+ao\s+vivo|canais?\s+ao\s+vivo|live\s+tv|canais?|ao\s+vivo)\b/.test(g);
       const liveTitle=/\b(?:ao\s+vivo|live\s+tv|canal\s+24)\b/.test(t)||nonstop.test(t)&&!episode&&!/^\s*24\s*horas?\s*$/.test(t);
@@ -653,7 +667,7 @@
     function repairSavedCatalogTypes(items){
       let changed=0;
       for(const item of items||[]){if(!item||!['canais','filmes','series'].includes(item.type))continue;
-        const type=detectPlaylistItemType(item.category,item.name,item.url,item.logo,item.type);
+        const type=detectPlaylistItemType(item.category,item.name,item.url,item.logo,item.type,item);
         if(type!==item.type){item.type=type;changed++;}
       }
       return changed;
@@ -716,7 +730,7 @@
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
-            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line, pendingMeta.logo);
+            pendingMeta.type = detectPlaylistItemType(pendingMeta.category,pendingMeta.name,line,pendingMeta.logo,'',pendingMeta);
             items.push(pendingMeta);
             pendingMeta = null;
           } else {
@@ -774,7 +788,7 @@
         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
           if (pendingMeta) {
             pendingMeta.url = line;
-            pendingMeta.type = detectPlaylistItemType(pendingMeta.category, pendingMeta.name, line, pendingMeta.logo);
+            pendingMeta.type = detectPlaylistItemType(pendingMeta.category,pendingMeta.name,line,pendingMeta.logo,'',pendingMeta);
             items.push(pendingMeta); pendingMeta = null;
           }
           else items.push({
@@ -1686,7 +1700,7 @@
           <div class="festive-lights w-full absolute top-0 left-0 z-10"></div>
 
           <!-- Topo VOD -->
-          <header class="relative z-10 w-full px-5 md:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
+          <header class="vod-toolbar relative z-10 w-full px-5 md:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <button
                 tabindex="0"
@@ -1700,11 +1714,11 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-2 flex-1 max-w-lg justify-center">
+            <div class="vod-search-controls flex items-center gap-2 flex-1 max-w-lg justify-center">
               <input
                 id="vod-search"
                 type="text"
-                value="${vodSearchQuery}"
+                value="${sportsEscape(vodSearchQuery)}"
                 oninput="vodSearchQuery = this.value; renderVodGridScreen(document.getElementById('app-main'), '${type}'); const el = document.getElementById('vod-search'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }"
                 placeholder="🔍 Pesquisar título..."
                 class="tv-focusable w-full max-w-xs px-4 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/75 text-xs md:text-sm font-bold"
@@ -1724,8 +1738,8 @@
           </header>
 
           <!-- Corpo VOD -->
-          <div class="relative z-10 flex-1 flex gap-4 px-5 md:px-8 pb-4 pt-1 overflow-hidden">
-            <aside class="w-52 md:w-60 shrink-0 h-full overflow-y-auto no-scrollbar space-y-1.5 pr-1">
+          <div class="vod-layout relative z-10 flex-1 flex gap-4 px-5 md:px-8 pb-4 pt-1 overflow-hidden">
+            <aside class="vod-categories w-52 md:w-60 shrink-0 h-full overflow-y-auto no-scrollbar space-y-1.5 pr-1">
               ${cats.map((cat, categoryIndex) => {
                 const active = selectedCategory === cat.id;
                 let count = baseList.length;
@@ -1756,14 +1770,14 @@
               }).join('')}
             </aside>
 
-            <section class="flex-1 h-full overflow-y-auto no-scrollbar pr-1">
+            <section class="vod-content flex-1 h-full overflow-y-auto no-scrollbar pr-1">
               ${filtered.length === 0 ? `
                 <div class="w-full h-56 rounded-2xl bg-white/5 border border-white/10 flex flex-col items-center justify-center text-center p-6">
                   <p class="text-base font-extrabold text-white">${baseList.length ? 'Nenhum título encontrado nesta categoria' : 'Esta lista não contém ' + (isMovies ? 'filmes' : 'séries') + ' identificados. Verifique as categorias e sincronize a lista.'}</p>
                   <button onclick="selectedCategory = 'Todos'; vodSearchQuery = ''; renderVodGridScreen(document.getElementById('app-main'), '${type}')" class="mt-3 px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-black cursor-pointer">Ver Todos</button>
                 </div>
               ` : `
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 p-1">
+                <div class="vod-poster-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 p-1">
                   ${filtered.slice(0, Math.max(120, window._vodVisibleLimit || 120)).map((item, idx) => `
                     <button
                       ${idx === 0 ? 'data-default-focus="true"' : ''}
@@ -1774,7 +1788,7 @@
                         <img src="${safeArtwork(item.logo)}" onerror="this.src='https://placehold.co/300x440/1e1b4b/ffffff?text=POSTER'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         ${item.favorite ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black">★</span>` : ''}
                       </div>
-                      <h3 class="mt-2 text-xs md:text-sm font-extrabold text-white truncate px-0.5">${sportsEscape(item.name)}</h3>
+                      <h3 class="mt-2 text-xs md:text-sm font-extrabold text-white truncate px-0.5"> ${sportsEscape(type==='series'&&selectedCategory!=='Continue assistindo'&&!isSeriesCatalog(item)?episodeNumbers(item).title||item.name:item.name)}</h3>
                     </button>
                   `).join('')}
                 </div>
@@ -1802,8 +1816,9 @@
       const season=Number(ep.season||ep.season_number||(m&&(m[1]||m[3]||m[5]))||(t&&t[1])||0);
       const episode=Number(ep.episode_num||ep.episode_number||(m&&(m[2]||m[4]||m[6]))||(e&&e[1])||0);
       const marker=[m,t,e].filter(Boolean).sort((a,b)=>a.index-b.index)[0];
-      const base=String(ep.series_name||(marker?name.slice(0,marker.index):'')).replace(/[\s:._-]+$/,'').trim().toLowerCase().replace(/\s+/g,' ');
-      return {season:season>0?season:0,episode:episode>0?episode:0,base};
+      const title=String(ep.series_name||(marker?name.slice(0,marker.index):'')).replace(/[\s:._-]+$/,'').trim().replace(/\s+/g,' ');
+      const base=title.toLowerCase();
+      return {season:season>0?season:0,episode:episode>0?episode:0,base,title};
     }
     function seriesEpisodes(item){
       let list;
@@ -1813,22 +1828,22 @@
         list=base?((getActivePlaylist()||{}).items||[]).filter(x=>x.type==='series'&&isVisibleCategory(x)&&x.category===item.category&&episodeNumbers(x).base===base):[item];
       }
       const seen=new Set();
-      return list.filter(ep=>{const key=ep.url;if(!key)return true;if(seen.has(key))return false;seen.add(key);return true;}).map((ep,i)=>({ep,i,n:episodeNumbers(ep)})).sort((a,b)=>(a.n.season||Infinity)-(b.n.season||Infinity)||(a.n.episode||Infinity)-(b.n.episode||Infinity)||a.i-b.i).map(x=>x.ep);
+      return list.filter(ep=>{const n=episodeNumbers(ep),key=ep.url?JSON.stringify([ep.url,n.season,n.episode,n.base]):'';if(!key)return true;if(seen.has(key))return false;seen.add(key);return true;}).map((ep,i)=>({ep,i,n:episodeNumbers(ep)})).sort((a,b)=>(a.n.season||Infinity)-(b.n.season||Infinity)||(a.n.episode||Infinity)-(b.n.episode||Infinity)||a.i-b.i).map(x=>x.ep);
     }
     function renderVodDetailsModal(item, type) {
       const isSeries = item.type === 'series';
       const state=seriesCache.get(item.id),episodes=isSeries?seriesEpisodes(item):[];
       const seasonOf=ep=>episodeNumbers(ep).season;
-      const seasons=Array.from(new Set(episodes.map(seasonOf))).sort((a,b)=>a-b);
+      const seasons=Array.from(new Set(episodes.map(seasonOf))).sort((a,b)=>(a||Infinity)-(b||Infinity));
       if(seasons.length&&!seasons.includes(selectedSeason))selectedSeason=seasons[0];
       return `
         <div class="fixed inset-0 z-40 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 md:p-8">
-          <div class="w-full max-w-3xl bg-slate-950/95 border-2 border-white/30 rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row gap-6 max-h-[90vh] overflow-y-auto no-scrollbar">
+          <div class="vod-detail-panel w-full max-w-3xl bg-slate-950/95 border-2 border-white/30 rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row gap-6 max-h-[90vh] overflow-y-auto no-scrollbar">
             <img src="${safeArtwork(item.logo)}" onerror="this.src='https://placehold.co/300x440/1e1b4b/ffffff?text=POSTER'" class="w-40 md:w-48 aspect-[2/3] rounded-2xl object-cover border-2 border-white/20 mx-auto md:mx-0 shrink-0" />
             <div class="flex-1 flex flex-col justify-between">
               <div>
                 <span class="px-3 py-1 rounded-full bg-purple-600/40 text-purple-200 text-xs font-extrabold uppercase">${sportsEscape(item.category)} • ${sportsEscape(item.year || 'Ano não informado')} • ★ ${sportsEscape(item.rating || 'Sem avaliação')}</span>
-                <h2 class="text-2xl font-black text-white mt-2">${sportsEscape(item.name)}</h2>
+                <h2 class="text-2xl font-black text-white mt-2">${sportsEscape(isSeries&&!isSeriesCatalog(item)?episodeNumbers(item).title||item.name:item.name)}</h2>
                 <p class="text-xs md:text-sm text-white/80 mt-2 leading-relaxed">${sportsEscape(item.synopsis || 'Título disponível no catálogo LumiaPlay.')}</p>
 
                 ${isSeries ? `
@@ -2237,11 +2252,11 @@
     function isParentalBlocked(item){return !!tvPrefs.pinHash && !parentalUnlocked && (tvPrefs.lockedGroups||[]).includes(categoryKey(item));}
     async function pinDigest(pin,salt){const data=new TextEncoder().encode(salt+':'+pin);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');}
     const playbackHistory=(()=>{try{return JSON.parse(localStorage.getItem('galax_history')||'{}')||{};}catch(_){return {};}})();
-    function historyKey(item){return JSON.stringify([(getActivePlaylist()||{}).id,item.type,item.name,item.category]);}
+    function historyKey(item,playlistId=(getActivePlaylist()||{}).id){return JSON.stringify([playlistId,item.type,item.name,item.category]);}
     function historyEntry(item){return playbackHistory[historyKey(item)]||{};}
     function lastWatchedLiveChannel(){const pl=getActivePlaylist();let best=null,latest=0;for(const item of pl?.items||[]){if(item.type!=='canais'||!isVisibleCategory(item))continue;const h=historyEntry(item);if(h.at>latest&&(!h.channelNumber||String(item.number)===String(h.channelNumber)||h.channelId===item.id)){latest=h.at;best=item;}}return best;}
-    function recordPlayback(item,video,finished=false){
-      const key=historyKey(item), old=playbackHistory[key]||{};
+    function recordPlayback(item,video,finished=false,playlistId=(getActivePlaylist()||{}).id){
+      const key=historyKey(item,playlistId), old=playbackHistory[key]||{};
       playbackHistory[key]={at:Date.now(),position:finished?0:(item.type==='canais'?0:(Number.isFinite(video.currentTime)?video.currentTime:old.position||0)),finished,...(item.type==='canais'?{channelId:item.id,channelNumber:item.number}:{})};
       const keys=Object.keys(playbackHistory);if(keys.length>1500){keys.sort((a,b)=>playbackHistory[a].at-playbackHistory[b].at).slice(0,keys.length-1500).forEach(k=>delete playbackHistory[k]);}
       try{localStorage.setItem('galax_history',JSON.stringify(playbackHistory));}catch(_){}
@@ -2639,9 +2654,20 @@
     function showPlayerChrome(){const overlay=document.getElementById('video-player-overlay');if(!overlay||overlay.classList.contains('hidden'))return;overlay.classList.remove('player-controls-hidden');clearTimeout(playerChromeTimer);playerChromeTimer=setTimeout(function(){if(overlay.classList.contains('hidden'))return;if(!document.getElementById('player-options').hidden||!document.getElementById('player-retry').hidden){showPlayerChrome();return;}overlay.classList.add('player-controls-hidden');const active=document.activeElement;if(active&&document.getElementById('player-top-bar').contains(active))active.blur();},5000);}
     document.addEventListener('mousemove',showPlayerChrome);
     document.addEventListener('touchstart',showPlayerChrome);
+    let fullPlaybackContext=null;
+    function saveFullscreenProgress(){
+      const ctx=fullPlaybackContext,video=document.getElementById('tv-video-element');
+      if(!ctx||ctx.item.type==='canais'||!ctx.ready||!video||video.readyState<1||video.ended||!Number.isFinite(video.currentTime))return;
+      recordPlayback(ctx.item,video,false,ctx.playlistId);
+    }
+    window.addEventListener('pagehide',saveFullscreenProgress);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)saveFullscreenProgress();});
     function loadFullscreenIndex(idx) {
       const item = fullPlaylistQueue[idx];
       if (!item || isParentalBlocked(item)) return;
+      saveFullscreenProgress();
+      const previousVideo=document.getElementById('tv-video-element');if(previousVideo)previousVideo.onpause=null;
+      fullPlaybackContext=null;
       const uiEpoch=++fullPlayerUiEpoch;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);
       document.getElementById('player-title').textContent = item.name;
       document.getElementById('player-badge').textContent = item.category || 'AO VIVO / M3U';
@@ -2663,11 +2689,13 @@
       const muteButton=document.getElementById('btn-full-mute');if(muteButton)muteButton.textContent='🔊 Áudio';
       if(item.type==='canais'){bindLiveAudioPrompt(video,'full-start-audio',null);const readyPlaying=video.onplaying;let saved=false;video.onplaying=()=>{readyPlaying();if(!saved){saved=true;recordPlayback(item,video);}};video.onvolumechange=()=>{if(muteButton)muteButton.textContent=video.muted?'🔇 Mudo':'🔊 Áudio';};}
       video.ontimeupdate=null;
-      let lastSaved=0, resumed=false;
+      let lastSaved=0,resumed=false;
+      const ctx={item,playlistId:getActivePlaylist()?.id,ready:false};fullPlaybackContext=ctx;
       const resume=historyEntry(item);
-      video.onloadedmetadata=()=>{if(!resumed && item.type!=='canais' && resume.position>5 && Number.isFinite(video.duration) && resume.position<video.duration-5){try{video.currentTime=resume.position;}catch(_){}}resumed=true;};
-      video.ontimeupdate=()=>{if(item.type!=='canais'&&resumed && Date.now()-lastSaved>10000){lastSaved=Date.now();recordPlayback(item,video);}};
-      video.onended=()=>{recordPlayback(item,video,true);if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
+      video.onloadedmetadata=()=>{if(fullPlaybackContext!==ctx)return;if(!resumed&&item.type!=='canais'&&resume.position>0.5&&Number.isFinite(video.duration)&&resume.position<video.duration-1){try{video.currentTime=resume.position;}catch(_){}}resumed=true;ctx.ready=true;};
+      video.ontimeupdate=()=>{if(fullPlaybackContext===ctx&&item.type!=='canais'&&resumed&&Date.now()-lastSaved>5000){lastSaved=Date.now();saveFullscreenProgress();}};
+      if(item.type!=='canais')video.onpause=()=>{if(fullPlaybackContext===ctx)saveFullscreenProgress();};
+      video.onended=()=>{if(fullPlaybackContext!==ctx)return;recordPlayback(item,video,true,ctx.playlistId);ctx.ready=false;if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
       fullHls = attachStreamToVideo(
         video,
         item.url,
@@ -2701,7 +2729,7 @@
       fullPlayerUiEpoch++;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);setPlayerAspect('original');
       const overlay = document.getElementById('video-player-overlay');
       const video = document.getElementById('tv-video-element');
-      if(fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type!=='canais' && video.readyState>0 && !video.ended)recordPlayback(fullPlaylistQueue[fullPlaylistIndex],video);
+      saveFullscreenProgress();fullPlaybackContext=null;video.onpause=null;
       video.onplaying=null;video.onvolumechange=null;if(video._audioBlocked)video.removeEventListener('galax-audio-blocked',video._audioBlocked);
       video.ontimeupdate=null;
       video.onloadedmetadata=null;
