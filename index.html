@@ -1005,6 +1005,10 @@
 
     const playbackImports = new Map();
     const temporaryPlaylistSources = new Map();
+
+    function validRenewalToken(value){return typeof value==='string'&&value.length<=5000&&/^v1\.[A-Za-z0-9_-]+$/.test(value);}
+    function renewalSource(pl){if(pl&&validRenewalToken(pl.renewalToken))return {renewalToken:pl.renewalToken,type:pl.type,playlist:pl};return temporaryPlaylistSources.get(pl?.id)||pl?.url;}
+    function renewalIdentity(){return {mac_address:appState.macAddress,device_key:appState.deviceKey};}
     let refreshingPlaylistId=null;
     function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;}
     function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
@@ -1015,6 +1019,12 @@
     async function importDirectHttps(rawUrl){const u=new URL(rawUrl);if(u.protocol!=='https:'||u.username||u.password||u.hash)throw Error('A conexão direta requer uma URL HTTPS válida autorizada pelo fornecedor.');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);try{const response=await fetch(u.href,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});if(!response.ok)throw importHttpError(response.status);const max=24*1024*1024;if(Number(response.headers.get('content-length'))>max)throw Error('Lista direta excede o limite de 24 MB.');let raw;if(response.body?.getReader){const reader=response.body.getReader(),decoder=new TextDecoder();let total=0;const chunks=[];for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('Lista direta excede o limite de 24 MB.');}chunks.push(decoder.decode(value,{stream:true}));}raw=chunks.join('')+decoder.decode();}else{raw=await response.text();if(raw.length>max)throw Error('Lista direta excede o limite de 24 MB.');}const result=directCatalogText(raw,response.url||u.href);const items=parseM3UText(typeof result==='string'?result:result.text);if(!items.length)throw Error('Nenhuma transmissão HTTPS válida na lista.');return {items,skipped:result.skipped||0};}catch(e){if(e.name==='AbortError')throw Error('Tempo de resposta da conexão direta excedido.');if(e instanceof TypeError)throw Error('Conexão direta indisponível: confira HTTPS, CORS e redirecionamentos com o fornecedor.');throw e;}finally{clearTimeout(timer);}}
     async function importPlaybackSource(source,output) {
       if(source?.direct)return (await importDirectHttps(source.url)).items;
+      if(validRenewalToken(source?.renewalToken)){
+        const response=await fetch('https://galaxstream-xc-proxy.onrender.com/'+(source.type==='xc'?'xc':'m3u'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({renewal_token:source.renewalToken,...renewalIdentity(),output})});
+        const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Não foi possível renovar a lista');
+        if(source.playlist&&validRenewalToken(data.renewalToken)){source.renewalToken=data.renewalToken;source.playlist.renewalToken=data.renewalToken;await persistImportedLists();}
+        return parseM3UText(data.playlist);
+      }
       const xc=source&&typeof source==='object'&&source.server;
       let payload=xc?{...source,output:output||preferredXcOutput()}:{url:source};if(!xc&&output){const u=new URL(source);if(/\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(u.searchParams.get('output'))){u.searchParams.set('output',output);payload={url:u.href};}}
       const response = await fetch('https://galaxstream-xc-proxy.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -1028,7 +1038,7 @@
       const pl=getActivePlaylist();
       if(pl?.direct)return attachResolvedStream(videoEl,url,onReady,onError);
       const old=pl?.items?.find(x=>x.url===url);
-      const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
+      const source=renewalSource(pl);
       if(old && pl.id.startsWith('cloud-') && /^http:/i.test(url)){
         let stopped=false,engine=null,renewed=false;
         const key='cloud-session:'+pl.id;
@@ -1048,7 +1058,7 @@
         resolve().catch(fail);
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
-      const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
+      const canRefresh=old && (validRenewalToken(source?.renewalToken)||temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
       if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
@@ -1813,7 +1823,7 @@
     const seriesCache=new Map();
     function isSeriesCatalog(item){return item?.type==='series'&&/^https:\/\/galaxstream-xc-proxy\.onrender\.com\/series\/[a-f0-9]{48}\/[a-f0-9]{48}\?kind=series&catalog=1$/.test(item.url||'');}
     async function selectVodTitle(index,type){const item=window._vodList[index];if(!item)return;selectedVodItem=item;selectedSeason=1;renderVodGridScreen(document.getElementById('app-main'),type);if(isSeriesCatalog(item))await loadSeriesCatalog(item,type);}
-    async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{let response=await fetch(item.url);if(response.status===401){const pl=getActivePlaylist(),source=temporaryPlaylistSources.get(pl?.id);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=items.find(x=>isSeriesCatalog(x)&&x.name===item.name&&x.category===item.category);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;response=await fetch(item.url);}const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
+    async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{let response=await fetch(item.url);if([401,410].includes(response.status)){const pl=getActivePlaylist(),source=renewalSource(pl);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=items.find(x=>isSeriesCatalog(x)&&x.name===item.name&&x.category===item.category);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;response=await fetch(item.url);}const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
     function episodeNumbers(ep){
       const name=String(ep.name||'');
       const m=name.match(/(?:^|[^a-z0-9])S\s*(\d+)\s*[-_. ]*E\s*(\d+)(?!\d)|(?:^|[^a-z0-9])(\d+)\s*x\s*(\d+)(?!\d)|(?:Temporada|Season|T)\s*(\d+)\s*[-:._ ]*(?:Epis[oó]dio|Episode|Ep\.?|E)\s*(\d+)/i);
@@ -1957,7 +1967,7 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',renewalToken:validRenewalToken(p.renewalToken)?p.renewalToken:undefined,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
     async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||saved.active!==appState.activePlaylistId)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       appState.activePlaylistId = plId;
@@ -2139,17 +2149,17 @@
 
       try {
         let parsedItems = [];
-        let urlLabel = '', temporarySource=null,direct=false;
+        let urlLabel = '', temporarySource=null,direct=false,renewalToken=null;
 
         if (addPlaylistMode === 'm3u') {
           urlLabel = document.getElementById('new-pl-url').value.trim();
           direct=false;
           temporarySource=urlLabel;
           setLoaderStatus('Importando lista pelo servidor seguro…');
-          const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
+          const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel,...renewalIdentity()})});
           const result=await response.json();
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
-          parsedItems=parseM3UText(result.playlist);
+          parsedItems=parseM3UText(result.playlist);renewalToken=validRenewalToken(result.renewalToken)?result.renewalToken:null;
         } else if (addPlaylistMode === 'xc') {
           const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
           const user = document.getElementById('new-xc-user').value.trim();
@@ -2157,7 +2167,7 @@
           temporarySource={server,user,pass};
           urlLabel=server;
           setLoaderStatus('Conectando à Conta XC pelo servidor seguro…');
-          const response = await fetch('https://galaxstream-xc-proxy.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass,output:preferredXcOutput()})});
+          const response = await fetch('https://galaxstream-xc-proxy.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass,output:preferredXcOutput(),...renewalIdentity()})});
           const result=await response.json();
           if(!response.ok || !result.playlist)throw Error(result.error||'Falha na Conta XC');
           parsedItems = parseM3UText(result.playlist);
@@ -2183,6 +2193,7 @@
           type: addPlaylistMode === 'xc' ? 'xc' : 'm3u',
           url: direct?'':urlLabel,
           direct,
+          renewalToken,
           items: finalItems
         };
 

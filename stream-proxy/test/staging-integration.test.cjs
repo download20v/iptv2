@@ -33,7 +33,7 @@ function boot(t,providerOrigin,environment=env){
   require(name){if(name==='http')return {...http,createServer(handler){server=http.createServer(handler);return server;}};
    if(name==='ipaddr.js')return {process(){throw Error('IP validation must not be called in fixture');}};
    if(name==='ffmpeg-static')throw Error('use local ffmpeg');
-   return require(name);
+   if(name==='./renewal.cjs')return require('../renewal.cjs');return require(name);
   }};
  const hook="target=fixtureTarget;globalThis.hooks={sessions,link};";
  vm.runInNewContext(source.replace('http.createServer(async(req,res)=>',hook+'http.createServer(async(req,res)=>'),context);
@@ -96,4 +96,44 @@ test('provider redirects are followed through the real upstream transport', {ski
  const f=await fixture(t);const s={id:'c'.repeat(48),links:new Map(),exp:Date.now()+3600000,active:0};f.hooks.sessions.set(s.id,s);
  const link=f.hooks.link(s,f.providerOrigin+'/redirect');const res=await f.request(link);
  assert.equal(res.status,200);assert.deepEqual(Buffer.from(await res.arrayBuffer()),fs.readFileSync(path.join(folder,'channel.ts')));assert.equal(f.hits(),2);
+});
+test('real proxy renews the local M3U catalog after a separate process/session map is recreated',async t=>{
+ const provider=http.createServer((req,res)=>{
+  if(req.url==='/list.m3u'){res.writeHead(200,{'Content-Type':'application/vnd.apple.mpegurl'});return res.end('#EXTM3U\n#EXTINF:-1,Canal renovado\n/movie.mp4\n');}
+  if(req.url==='/movie.mp4'){res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':'8'});return res.end('12345678');}
+  res.writeHead(404);res.end();
+ });
+ const providerOrigin=await listen(provider);t.after(()=>stop(provider));
+ const environment={...env,LUMIAPLAY_RENEWAL_KEY:'a'.repeat(64)};
+ const one=boot(t,providerOrigin,environment);
+ if(!one.server.listening)await new Promise(resolve=>one.server.once('listening',resolve));
+ const base=f=>'http://127.0.0.1:'+f.server.address().port,headers={Origin:playerOrigin,'Content-Type':'application/json',Connection:'close'};
+ const device={mac_address:'02:AA:BB:CC:DD:EE',device_key:'b'.repeat(64)};
+ const post=(f,body)=>fetch(base(f)+'/m3u',{method:'POST',headers,body:JSON.stringify(body)});
+ let res=await post(one,{url:providerOrigin+'/list.m3u',...device});assert.equal(res.status,200);
+ const first=await res.json();assert.match(first.renewalToken,/^v1\./);
+ const pathOf=p=>new URL(p.playlist.split('\n').find(s=>s.startsWith('http'))).pathname;
+ await stop(one.server);const two=boot(t,providerOrigin,environment);if(!two.server.listening)await new Promise(resolve=>two.server.once('listening',resolve));
+ res=await fetch(base(two)+pathOf(first));assert.equal(res.status,410);await res.text();
+ res=await post(two,{renewal_token:first.renewalToken,...device,device_key:'c'.repeat(64)});assert.equal(res.status,401);await res.text();
+ res=await post(two,{renewal_token:first.renewalToken,...device});assert.equal(res.status,200);
+ const renewed=await res.json();assert.notEqual(pathOf(first),pathOf(renewed));assert.ok(renewed.renewalToken);
+ res=await fetch(base(two)+pathOf(renewed));assert.equal(res.status,200);assert.equal(await res.text(),'12345678');
+});
+test('XC renewal uses the saved authorized account and never retries a provider denial',async t=>{
+ let allowed=true,calls=0;
+ const provider=http.createServer((req,res)=>{
+  const u=new URL(req.url,'http://localhost');if(u.pathname!=='/get.php'){res.writeHead(404);return res.end();}
+  calls++;if(!allowed||u.searchParams.get('username')!=='demo-user'||u.searchParams.get('password')!=='demo-pass'){res.writeHead(403);return res.end();}
+  res.writeHead(200,{'Content-Type':'application/vnd.apple.mpegurl'});res.end('#EXTM3U\n#EXTINF:-1 group-title="FILMES",Filme de teste\n/movie.mp4\n');
+ });
+ const providerOrigin=await listen(provider);t.after(()=>stop(provider));
+ const environment={...env,LUMIAPLAY_RENEWAL_KEY:'a'.repeat(64)};
+ const device={mac_address:'02:AA:BB:CC:DD:EE',device_key:'b'.repeat(64)};
+ const f=boot(t,providerOrigin,environment);if(!f.server.listening)await new Promise(resolve=>f.server.once('listening',resolve));
+ const post=body=>fetch('http://127.0.0.1:'+f.server.address().port+'/xc',{method:'POST',headers:{Origin:playerOrigin,'Content-Type':'application/json',Connection:'close'},body:JSON.stringify(body)});
+ let res=await post({server:providerOrigin,user:'demo-user',pass:'demo-pass',output:'m3u8',...device});assert.equal(res.status,200);
+ const first=await res.json();assert.ok(first.renewalToken);assert.ok(!first.playlist.includes('demo-pass')); 
+ res=await post({renewal_token:first.renewalToken,...device});assert.equal(res.status,200);const second=await res.json();assert.ok(second.renewalToken);assert.equal(calls,2);
+ allowed=false;res=await post({renewal_token:second.renewalToken,...device});assert.equal(res.status,403);await res.text();assert.equal(calls,3);
 });

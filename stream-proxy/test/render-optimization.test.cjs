@@ -18,7 +18,7 @@ async function fixture(t){
    if(name==='ipaddr.js')return {process(){return {range:()=> 'unicast'}}};
    if(name==='ffmpeg-static')throw Error('mock');
    if(name==='child_process')return {spawnSync:()=>({status:1})};
-   return require(name);
+   if(name==='./renewal.cjs')return require('../renewal.cjs');return require(name);
   },mockFollow:(...args)=>provider(...args)};
  const hook="follow=mockFollow;globalThis.hooks={sessions,link,readHlsManifest,retryDelay,catalogIdentity,cooldownRemaining,rememberCooldown};";
  vm.runInNewContext(source.replace('http.createServer(async(req,res)=>',hook+'http.createServer(async(req,res)=>'),context);

@@ -48,3 +48,9 @@ test('portrait VOD rail overrides full-height utility and reserves space for the
  assert.match(css,/#app-main \.vod-screen \.vod-content\{[^}]*height:0;[^}]*flex:1 1 0%;overflow-x:hidden;overflow-y:auto/);
  assert.match(between('function renderVodGridScreen(','const seriesCache='),/<div class="vod-screen /);
 });
+test('restored list renews with its opaque grant and saves the rotated grant',async()=>{
+ const requests=[],pl={id:'local',type:'m3u',renewalToken:'v1.exampleGrant',url:''};let saved=0;
+ const ctx={URL,temporaryPlaylistSources:new Map(),appState:{macAddress:'02:AA:BB:CC:DD:EE',deviceKey:'b'.repeat(64)},persistImportedLists:async()=>{saved++;},parseM3UText:x=>[x],fetch:async(url,options)=>{requests.push({url,body:JSON.parse(options.body)});return {ok:true,json:async()=>({playlist:'#EXTM3U',renewalToken:'v1.newGrant'})};},preferredXcOutput:()=> 'm3u8'};
+ vm.createContext(ctx);vm.runInContext(between('function validRenewalToken(','    let refreshingPlaylistId=')+between('async function importPlaybackSource(','    function attachStreamToVideo(')+'\nglobalThis.api={renewalSource,importPlaybackSource};',ctx);
+ const items=await ctx.api.importPlaybackSource(ctx.api.renewalSource(pl));assert.equal(items[0],'#EXTM3U');assert.equal(requests[0].body.renewal_token,'v1.exampleGrant');assert.equal(requests[0].body.url,undefined);assert.equal(requests[0].body.pass,undefined);assert.equal(pl.renewalToken,'v1.newGrant');assert.equal(saved,1);
+});

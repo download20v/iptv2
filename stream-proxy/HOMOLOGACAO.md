@@ -49,3 +49,25 @@ controle de acesso ao ambiente; configurar o player de homologação para aponta
 para o novo proxy (sem alterar o player de produção); usar fontes de mídia
 autorizadas; validar logs, CPU, memória, rede, recuperação de sessão e
 reprodução em Smart TV. Não promover à produção durante esta validação.
+
+## Recuperação de sessões de listas locais
+
+A renovação automática proposta é opt-in: com `LUMIAPLAY_RENEWAL_KEY` (32 bytes
+aleatórios representados como 64 caracteres hexadecimais) configurada no cofre
+de variáveis do proxy, um import M3U/XC bem-sucedido pode emitir um token cifrado
+com AES-256-GCM, vinculado ao MAC virtual e chave forte da instalação. O cliente
+guarda o token, não a URL da lista nem a senha do fornecedor, no registro
+local da lista. O token é válido por 30 dias e pode ser renovado após uma
+importação autorizada; a recusa 401/403 do fornecedor é respeitada.
+Sem a variável, a importação mantém o comportamento anterior. Não salve a
+chave de servidor em código, arquivos de configuração públicos ou logs.
+
+As listas importadas antes dessa configuração precisarão de uma única
+reimportação para obter a autorização cifrada. A rotação da chave invalida
+tokens anteriores. O token é uma credencial de renovação; apagar a lista
+remove a cópia local, mas não revoga cópias já obtidas instantaneamente.
+A produção não foi configurada nem testada com credenciais reais.
+Os testes de integração usam um fornecedor HTTP sintético local, incluindo
+recriação da instância do proxy, token adulterado, dispositivo incorreto e
+recusa do fornecedor. O laboratório público permanece restrito a mídia
+sintética; não é um proxy aberto.
