@@ -40,7 +40,9 @@ fixture.listen(0,'127.0.0.1',()=>{
  const external=process.env.RENDER_EXTERNAL_URL||process.env.LUMIAPLAY_LAB_ORIGIN||'http://localhost:10000';
  const {handler,session,links}=loadProxy(local,external);
  const site=http.createServer((req,res)=>{
-  requests++;const pathname=new URL(req.url,'http://localhost').pathname;
+  requests++;let pathname=new URL(req.url,'http://localhost').pathname.replace(/\/+$/,'')||'/';
+  if(pathname==='/index.html'||pathname==='/home')pathname='/';
+  if(pathname==='/app-test/index.html'||pathname==='/app')pathname='/app-test';
   if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Método indisponível no laboratório'});
   if(pathname==='/health')return json(res,200,{ok:true,environment:'staging',isolated:true,tests:report.passed,commit:process.env.RENDER_GIT_COMMIT||null});
   if(pathname==='/report'){const usage=process.memoryUsage(),cpu=process.cpuUsage(cpuStart),elapsed=Math.max(1,Date.now()-started);return json(res,200,{...report,requests,proxyRequests,uptimeSeconds:Math.floor(elapsed/1000),rssMiB:Math.round(usage.rss/1048576*10)/10,heapMiB:Math.round(usage.heapUsed/1048576*10)/10,averageProcessCpuPercent:Math.round((cpu.user+cpu.system)/elapsed*10)/100,environment:'staging'});}
@@ -59,6 +61,11 @@ fixture.listen(0,'127.0.0.1',()=>{
   }
   if(pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'index.html'),'utf8').replaceAll('__REPORT_PASSED__',String(report.passed)).replaceAll('__MP4__',links.mp4).replaceAll('__HLS__',links.hls).replaceAll('__TS__',links.ts));}
   if(allowedAssets.has(pathname)||(pathname.startsWith('/stream/'+session.id+'/')&&session.links.has(pathname.split('/').pop()))){session.exp=Date.now()+12*3600000;proxyRequests++;return handler(req,res);}
+  // A browser navigating to an old, mistyped or expired link should see
+  // the lab, not a raw JSON response. API/asset requests still get a 404.
+  if(req.headers['sec-fetch-dest']==='document'||String(req.headers.accept||'').includes('text/html')){
+   res.writeHead(302,{'Location':'/','Cache-Control':'no-store'});return res.end();
+  }
   return json(res,404,{error:'Somente o conteúdo sintético autorizado está disponível'});
  });
  // Keep the fixed fixture session valid across inactivity without making an
