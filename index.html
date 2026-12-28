@@ -899,7 +899,7 @@
       return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0] || null;
     }
 
-    let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false;
+    let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false, pendingCloudActive=null;
     async function syncActivePlaylist(automatic=false) {
       if(cloudSyncBusy)return;
       cloudSyncBusy=true;
@@ -958,6 +958,7 @@
         }
         const complete=data.playlists.every(p=>appState.playlists.some(x=>x.id==='cloud-'+p.id&&x.url===p.payload));
         if(complete)cloudRevision=Number(data.revision);
+        if(pendingCloudActive&&appState.playlists.some(p=>p.id===pendingCloudActive)){appState.activePlaylistId=pendingCloudActive;pendingCloudActive=null;}else if(pendingCloudActive&&!remoteIds.has(pendingCloudActive))pendingCloudActive=null;
         if (imported||removed) {
           if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;
           if(['home','lists'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen);
@@ -979,6 +980,7 @@
 
     const playbackImports = new Map();
     const temporaryPlaylistSources = new Map();
+    const restoredSources = new Set(); // saved in an earlier session: stream links must be renewed before playing
     let refreshingPlaylistId=null;
     function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;}
     function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
@@ -1029,7 +1031,7 @@
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
       const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
       const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
-      if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
+      if(temporaryPlaylistSources.has(pl.id)&&!restoredSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
     }
     async function liveProxyDiagnosis(url,fallback){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return fallback;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);try{const response=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(response.status===410)return 'Sessão expirada (HTTP 410)';if(!response.ok)return fallback;const data=await response.json();if(data.failure&&Date.now()-data.failure.at<120000&&typeof data.failure.message==='string')return data.failure.message;}finally{clearTimeout(timer);}}catch(_){}return fallback;}
@@ -1687,7 +1689,7 @@
               <input
                 id="vod-search"
                 type="text"
-                value="${vodSearchQuery}"
+                value="${sportsEscape(vodSearchQuery)}"
                 oninput="vodSearchQuery = this.value; renderVodGridScreen(document.getElementById('app-main'), '${type}'); const el = document.getElementById('vod-search'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }"
                 placeholder="🔍 Pesquisar título..."
                 class="tv-focusable w-full max-w-xs px-4 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/75 text-xs md:text-sm font-bold"
@@ -1712,7 +1714,7 @@
               ${cats.map((cat, categoryIndex) => {
                 const active = selectedCategory === cat.id;
                 let count = baseList.length;
-                if (cat.id === 'Continue assistindo') count = baseList.filter(i => i.continueWatching).length;
+                if (cat.id === 'Continue assistindo') count = baseList.filter(i => historyEntry(i).position > 5 && !historyEntry(i).finished).length;
                 else if (cat.id === 'Favoritos') count = baseList.filter(i => i.favorite).length;
                 else if (cat.id === 'Adicionado recentemente') count=recentCatalogItems(baseList).length;
                 else if (cat.id !== 'Todos' && cat.id !== 'Adicionado recentemente') {
@@ -1775,7 +1777,7 @@
 
     const seriesCache=new Map();
     function isSeriesCatalog(item){return item?.type==='series'&&/^https:\/\/galaxstream-xc-proxy\.onrender\.com\/series\/[a-f0-9]{48}\/[a-f0-9]{48}\?kind=series&catalog=1$/.test(item.url||'');}
-    async function selectVodTitle(index,type){const item=window._vodList[index];if(!item)return;selectedVodItem=item;selectedSeason=1;renderVodGridScreen(document.getElementById('app-main'),type);if(isSeriesCatalog(item))await loadSeriesCatalog(item,type);}
+    async function selectVodTitle(index,type){const item=window._vodList[index];if(!item)return;selectedVodItem=item;selectedSeason=1;renderVodGridScreen(document.getElementById('app-main'),type);setFocusedElement(document.querySelector('#vod-details [data-default-focus]:not(:disabled), #vod-details button:not(:disabled)'));if(isSeriesCatalog(item))await loadSeriesCatalog(item,type);}
     async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{let response=await fetch(item.url);if(response.status===401){const pl=getActivePlaylist(),source=temporaryPlaylistSources.get(pl?.id);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=items.find(x=>isSeriesCatalog(x)&&x.name===item.name&&x.category===item.category);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;response=await fetch(item.url);}const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
     function episodeNumbers(ep){
       const name=String(ep.name||'');
@@ -1801,7 +1803,7 @@
       const seasons=Array.from(new Set(episodes.map(seasonOf))).sort((a,b)=>a-b);
       if(seasons.length&&!seasons.includes(selectedSeason))selectedSeason=seasons[0];
       return `
-        <div class="fixed inset-0 z-40 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 md:p-8">
+        <div id="vod-details" class="fixed inset-0 z-40 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 md:p-8">
           <div class="w-full max-w-3xl bg-slate-950/95 border-2 border-white/30 rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row gap-6 max-h-[90vh] overflow-y-auto no-scrollbar">
             <img src="${safeArtwork(item.logo)}" onerror="this.src='https://placehold.co/300x440/1e1b4b/ffffff?text=POSTER'" class="w-40 md:w-48 aspect-[2/3] rounded-2xl object-cover border-2 border-white/20 mx-auto md:mx-0 shrink-0" />
             <div class="flex-1 flex flex-col justify-between">
@@ -1826,17 +1828,17 @@
               <div class="flex flex-wrap items-center gap-3 mt-6 pt-4 border-t border-white/15">
                 <button
                   ${isSeries&&!episodes.length?'disabled aria-disabled="true"':''} onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer(selectedVodItem.type === 'series' ? seriesEpisodes(selectedVodItem) : [selectedVodItem], selectedVodItem.type === 'series' ? Math.max(0,seriesEpisodes(selectedVodItem).findIndex(ep=>episodeNumbers(ep).season===selectedSeason)) : 0)"
-                  class="px-6 py-3 rounded-2xl bg-white text-slate-950 font-black text-sm cursor-pointer shadow-lg">
+                  data-default-focus="true" class="tv-focusable px-6 py-3 rounded-2xl bg-white text-slate-950 font-black text-sm cursor-pointer shadow-lg">
                   ▶ Assistir Agora
                 </button>
                 <button
                   onclick="selectedVodItem.favorite = !selectedVodItem.favorite; persistImportedLists(); showToast(selectedVodItem.favorite ? 'Adicionado aos Favoritos!' : 'Removido dos Favoritos.'); renderVodGridScreen(document.getElementById('app-main'), '${type}')"
-                  class="px-4 py-3 rounded-2xl bg-white/10 text-white font-extrabold text-sm cursor-pointer">
+                  class="tv-focusable px-4 py-3 rounded-2xl bg-white/10 text-white font-extrabold text-sm cursor-pointer">
                   ${item.favorite ? '★ Favorito' : '☆ Favoritar'}
                 </button>
                 <button
                   onclick="selectedVodItem = null; renderVodGridScreen(document.getElementById('app-main'), '${type}')"
-                  class="px-4 py-3 rounded-2xl bg-rose-900/70 text-white font-extrabold text-sm ml-auto cursor-pointer">
+                  class="tv-focusable px-4 py-3 rounded-2xl bg-rose-900/70 text-white font-extrabold text-sm ml-auto cursor-pointer">
                   Fechar
                 </button>
               </div>
@@ -1915,9 +1917,10 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
-    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||saved.active!==appState.activePlaylistId)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');for(const p of lists){if(p.source){temporaryPlaylistSources.set(p.id,p.source);restoredSources.add(p.id);delete p.source;}}let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(typeof saved.active==='string'&&saved.active.startsWith('cloud-'))pendingCloudActive=saved.active;if(repaired||lists.length!==saved.lists.length||(!pendingCloudActive&&saved.active!==appState.activePlaylistId))await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
+      pendingCloudActive=null;
       appState.activePlaylistId = plId;
       persistImportedLists();
       const pl = getActivePlaylist();
@@ -2145,8 +2148,8 @@
         };
 
         if(previous){appState.playlists[appState.playlists.indexOf(previous)]=newPl;playbackImports.delete(previous.id);}else appState.playlists.unshift(newPl);
-        refreshingPlaylistId=null;
-        if(temporarySource)temporaryPlaylistSources.set(newPl.id,temporarySource);
+        refreshingPlaylistId=null;pendingCloudActive=null;
+        if(temporarySource){temporaryPlaylistSources.set(newPl.id,temporarySource);restoredSources.delete(newPl.id);}
         appState.activePlaylistId = newPl.id;
         await persistImportedLists();
         const epgSource=document.getElementById('new-pl-epg')?.value.trim();
@@ -2723,9 +2726,10 @@
       const playerOpen = !document.getElementById('video-player-overlay').classList.contains('hidden');
       const options=document.getElementById('player-options');if(playerOpen&&options&&!options.hidden)return Array.from(options.querySelectorAll('button:not(:disabled)'));
       const modalOpen = !document.getElementById('web-portal-modal').classList.contains('hidden');
-      const root = playerOpen ? document.getElementById('video-player-overlay') : modalOpen ? document.getElementById('web-portal-modal') : document.getElementById('app-main');
+      const details = !playerOpen&&!modalOpen&&currentScreen==='catalog'&&selectedVodItem ? document.getElementById('vod-details') : null;
+      const root = playerOpen ? document.getElementById('video-player-overlay') : modalOpen ? document.getElementById('web-portal-modal') : details || document.getElementById('app-main');
       const nodes=Array.from(root.querySelectorAll('.tv-focusable, button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'));if(!playerOpen&&!modalOpen&&currentScreen==='home'&&homeHighlightMode()!=='off')nodes.push(...document.querySelectorAll('#sports-ticker .tv-focusable'));
-      if(!playerOpen&&!modalOpen)nodes.push(...document.querySelectorAll('#app-header .tv-focusable'));
+      if(!playerOpen&&!modalOpen&&!details)nodes.push(...document.querySelectorAll('#app-header .tv-focusable'));
       return nodes
         .filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.hidden'); });
     }
