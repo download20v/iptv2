@@ -3,6 +3,7 @@
 // exposed; the production server and database are never contacted.
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const root=path.join(__dirname,'..'),dir=path.join(__dirname,'media');
+const {createDemoApi}=require('./demo-api.cjs');
 const report=JSON.parse(fs.readFileSync(path.join(dir,'report.json'),'utf8'));
 const started=Date.now(),cpuStart=process.cpuUsage();let requests=0,proxyRequests=0;
 const fixture=http.createServer((req,res)=>{
@@ -39,17 +40,29 @@ fixture.listen(0,'127.0.0.1',()=>{
  const local='http://127.0.0.1:'+fixture.address().port;
  const external=process.env.RENDER_EXTERNAL_URL||process.env.LUMIAPLAY_LAB_ORIGIN||'http://localhost:10000';
  const {handler,session,links}=loadProxy(local,external);
- const site=http.createServer((req,res)=>{
+ const demo=createDemoApi(external);
+ const mediaPaths={'filme.mp4':links.mp4,'canal.m3u8':links.hls,'canal.ts':links.ts,...Object.fromEntries(links.episodes.map((link,i)=>['episodio-'+(i+1)+'.mp4',link]))};
+ const site=http.createServer(async(req,res)=>{
   requests++;let pathname=new URL(req.url,'http://localhost').pathname.replace(/\/+$/,'')||'/';
   if(pathname==='/index.html'||pathname==='/home')pathname='/';
   if(pathname==='/app-test/index.html'||pathname==='/app')pathname='/app-test';
+  if(pathname.startsWith('/demo/api/')){
+   if(req.method!=='POST')return json(res,405,{error:'Método inválido'});
+   if(req.headers.origin!==external||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return json(res,403,{error:'Origem inválida'});
+   try{let size=0,parts=[];for await(const part of req){size+=part.length;if(size>8192)return json(res,413,{error:'Solicitação grande demais'});parts.push(part);}
+    const result=demo.handle(pathname.slice('/demo/api/'.length),JSON.parse(Buffer.concat(parts).toString('utf8')));return json(res,result.status,result.body);
+   }catch(_){return json(res,400,{error:'Solicitação inválida'});}
+  }
   if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Método indisponível no laboratório'});
   if(pathname==='/health')return json(res,200,{ok:true,environment:'staging',isolated:true,tests:report.passed,commit:process.env.RENDER_GIT_COMMIT||null});
   if(pathname==='/report'){const usage=process.memoryUsage(),cpu=process.cpuUsage(cpuStart),elapsed=Math.max(1,Date.now()-started);return json(res,200,{...report,requests,proxyRequests,uptimeSeconds:Math.floor(elapsed/1000),rssMiB:Math.round(usage.rss/1048576*10)/10,heapMiB:Math.round(usage.heapUsed/1048576*10)/10,averageProcessCpuPercent:Math.round((cpu.user+cpu.system)/elapsed*10)/100,environment:'staging'});}
+  if(pathname==='/demo/lista.m3u'){res.writeHead(200,{'Content-Type':'application/vnd.apple.mpegurl; charset=utf-8','Cache-Control':'no-store'});return res.end(demo.catalog);}
+  if(pathname==='/demo/parear'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"});return res.end(fs.readFileSync(path.join(__dirname,'pair.html')));}
+  if(pathname.startsWith('/demo/media/')){const link=Object.hasOwn(mediaPaths,pathname.slice('/demo/media/'.length))&&mediaPaths[pathname.slice('/demo/media/'.length)];if(!link)return json(res,404,{error:'Mídia de teste inexistente'});req.url=link;session.exp=Date.now()+12*3600000;proxyRequests++;return handler(req,res);}
   if(pathname==='/poster.jpg'){res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'public, max-age=86400'});return fs.createReadStream(path.join(dir,'poster.jpg')).pipe(res);}
   if(pathname==='/notifications.json')return json(res,200,[]);
   if(pathname==='/app-test'){
-   const data={origin:external,links};
+   const data={origin:external,playlist:demo.catalog};
    const script=fs.readFileSync(path.join(__dirname,'app-fixture.js'),'utf8').replace('__LUMIA_LAB_DATA__',JSON.stringify(data).replace(/</g,'\\u003c'));
    let html=fs.readFileSync(path.resolve(root,'../index.html'),'utf8')
     .replace('<title>LumiaPlay</title>','<title>LumiaPlay — Aplicativo de homologação</title>')
