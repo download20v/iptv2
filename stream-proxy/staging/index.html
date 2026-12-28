@@ -5,7 +5,7 @@
 <body><main><header><h1>LumiaPlay · Homologação</h1><strong>__REPORT_PASSED__ testes aprovados</strong></header><p>Ambiente isolado. Os vídeos são sintéticos e não utilizam listas ou dados de clientes.</p>
 <video id="video" controls playsinline preload="metadata" tabindex="0"></video>
 <div><button id="mp4">Filme MP4</button><button id="hls">Canal HLS</button><button id="ts">Canal TS</button><button id="resume">Retomar filme</button></div>
-<p id="status" role="status">Selecione um formato para começar.</p><p>Para validar a Smart TV, reproduza cada formato, pause, avance e feche a página. Reabra e use Retomar filme.</p><p><a href="/report">Relatório técnico</a> · <a href="/health">Estado do serviço</a></p></main>
+<p id="status" role="status">Selecione um formato para começar.</p><p>Para validar a Smart TV, reproduza cada formato, pause, avance e feche a página. Reabra e use Retomar filme.</p><p><a href="/app-test">Testar aplicativo LumiaPlay completo (séries e filmes de demonstração)</a></p><p><a href="/report">Relatório técnico</a> · <a href="/health">Estado do serviço</a></p></main>
 <script src="/vendor/hls-1.7.4.js"></script><script src="/vendor/mpegts-1.7.3.js"></script>
 <script>(function(){var video=document.getElementById('video'),status=document.getElementById('status'),hls=null,ts=null,kind='';var urls={mp4:'__MP4__',hls:'__HLS__',ts:'__TS__'};
 function saved(){try{return Number(localStorage.getItem('lumiaplay-staging-position'))||0;}catch(e){return 0;}}
