@@ -15,6 +15,10 @@
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./assets/playlist-vault.js"></script>
+  <script src="./assets/management-config.js"></script>
+  <script src="./assets/management-client.js"></script>
+  <link rel="stylesheet" href="./assets/management.css">
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
   <script src="https://galaxstream-xc-proxy.onrender.com/vendor/hls-1.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js'"></script>
   <script src="https://galaxstream-xc-proxy.onrender.com/vendor/mpegts-1.7.3.js" onerror="if(!this.dataset.retry){this.dataset.retry='1';this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js';}else{this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js';}"></script>
@@ -857,6 +861,7 @@
       localStorage.setItem('galax_device_key', appState.deviceKey);
     }
 
+    let managed=null;
     let currentScreen = 'home';
     let catalogType = 'canais';
     let selectedCategory = 'TODOS';
@@ -901,14 +906,14 @@
 
     let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false;
     async function syncActivePlaylist(automatic=false) {
-      if(cloudSyncBusy)return;
+      if(cloudSyncBusy)return false;
       cloudSyncBusy=true;
       try{
       const pl = getActivePlaylist();
       if (!appState.macAddress || !appState.deviceKey) {
         showToast('Identificação automática do dispositivo ainda não está pronta. Atualize o aplicativo e tente novamente.', 'error');
         if(!automatic)navigateTo('settings');
-        return;
+        return false;
       }
       if(!automatic)showToast('Sincronizando listas da nuvem…', 'info');
       try {
@@ -958,6 +963,8 @@
         }
         const complete=data.playlists.every(p=>appState.playlists.some(x=>x.id==='cloud-'+p.id&&x.url===p.payload));
         if(complete)cloudRevision=Number(data.revision);
+        if(desiredActivePlaylist&&appState.playlists.some(p=>p.id===desiredActivePlaylist)){appState.activePlaylistId=desiredActivePlaylist;desiredActivePlaylist=null;}
+        if(complete)persistImportedLists();
         if (imported||removed) {
           if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;
           if(['home','lists'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen);
@@ -965,9 +972,10 @@
         } else {
           if(!automatic)showToast('Conectado à nuvem. Nenhuma lista remota encontrada.', 'info');
         }
+        return complete;
       } catch (err) {
         console.warn('Sincronização remota indisponível:', err);
-        if(!automatic)showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');
+        if(!automatic)showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');return false;
       }
       }finally{cloudSyncBusy=false;}
     }
@@ -979,6 +987,8 @@
 
     const playbackImports = new Map();
     const temporaryPlaylistSources = new Map();
+    const restoredPlaylistIds=new Set();
+    let desiredActivePlaylist=null,playlistSaveQueue=Promise.resolve();
     let refreshingPlaylistId=null;
     function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;}
     function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
@@ -997,10 +1007,11 @@
       return parseM3UText(data.playlist);
     }
     function attachStreamToVideo(videoEl, url, onReady, onError) {
+      if(managed&&!managed.allowed){onError?.('Dispositivo bloqueado ou aguardando verificação.');return null;}
       if(!videoEl)return null;
       if(!url){onError?.('Renove o acesso à lista para reproduzir.');return null;}
       const pl=getActivePlaylist();
-      if(pl?.direct)return attachResolvedStream(videoEl,url,onReady,onError);
+      if(pl?.direct&&!restoredPlaylistIds.has(pl.id))return attachResolvedStream(videoEl,url,onReady,onError);
       const old=pl?.items?.find(x=>x.url===url);
       const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
       if(old && pl.id.startsWith('cloud-') && /^http:/i.test(url)){
@@ -1022,14 +1033,14 @@
         resolve().catch(fail);
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
-      const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
+      const canRefresh=old && (restoredPlaylistIds.has(pl.id)||temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (restoredPlaylistIds.has(pl.id)||/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
       if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
       const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
-      const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
-      if(temporaryPlaylistSources.has(pl.id))play(url);else refresh();
+      const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const match=LumiaVault.match(items,old);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
+      if(temporaryPlaylistSources.has(pl.id)&&!restoredPlaylistIds.has(pl.id))play(url);else if(source)refresh();else onError?.('Renove o acesso à lista uma vez para recuperar a reprodução automaticamente.');
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
     }
     async function liveProxyDiagnosis(url,fallback){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return fallback;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);try{const response=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(response.status===410)return 'Sessão expirada (HTTP 410)';if(!response.ok)return fallback;const data=await response.json();if(data.failure&&Date.now()-data.failure.at<120000&&typeof data.failure.message==='string')return data.failure.message;}finally{clearTimeout(timer);}}catch(_){}return fallback;}
@@ -1224,7 +1235,7 @@
       const main = document.getElementById('app-main');
       main.innerHTML = '';
 
-      if (screen === 'home') {renderHomeScreen(main);renderHomeHighlights();}
+      if (screen === 'home') {renderHomeScreen(main);if(managed?.config)LumiaManagement.menu(managed.config,main,target=>{if(target==='Avisos')openNotifications();else if(target==='Ajustes')navigateTo('settings');else if(target==='Listas')navigateTo('lists');else navigateTo('catalog',{catalogType:({'Canais':'canais','Filmes':'filmes','Séries':'series'})[target]});});renderHomeHighlights();}
       else if (screen === 'lists') renderListsScreen(main);
       else if (screen === 'add-playlist') renderAddPlaylistScreen(main);
       else if (screen === 'catalog') {
@@ -1774,9 +1785,9 @@
     }
 
     const seriesCache=new Map();
-    function isSeriesCatalog(item){return item?.type==='series'&&/^https:\/\/galaxstream-xc-proxy\.onrender\.com\/series\/[a-f0-9]{48}\/[a-f0-9]{48}\?kind=series&catalog=1$/.test(item.url||'');}
+    function isSeriesCatalog(item){return item?.type==='series'&&(item.seriesCatalog===true||/^https:\/\/galaxstream-xc-proxy\.onrender\.com\/series\/[a-f0-9]{48}\/[a-f0-9]{48}\?kind=series&catalog=1$/.test(item.url||''));}
     async function selectVodTitle(index,type){const item=window._vodList[index];if(!item)return;selectedVodItem=item;selectedSeason=1;renderVodGridScreen(document.getElementById('app-main'),type);if(isSeriesCatalog(item))await loadSeriesCatalog(item,type);}
-    async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{let response=await fetch(item.url);if(response.status===401){const pl=getActivePlaylist(),source=temporaryPlaylistSources.get(pl?.id);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=items.find(x=>isSeriesCatalog(x)&&x.name===item.name&&x.category===item.category);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;response=await fetch(item.url);}const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
+    async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{const pl=getActivePlaylist();async function refreshSeries(){const source=temporaryPlaylistSources.get(pl?.id);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=LumiaVault.match(items.filter(isSeriesCatalog),item);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;return fetch(item.url);}let response=item.url.startsWith('lumia-restore:')?await refreshSeries():await fetch(item.url);if([401,410].includes(response.status))response=await refreshSeries();const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
     function episodeNumbers(ep){
       const name=String(ep.name||'');
       const m=name.match(/\bS\s*(\d+)\s*[-_. ]*E\s*(\d+)\b|\b(\d+)\s*x\s*(\d+)\b|(?:Temporada|Season)\s*(\d+)\s*[-: ]*(?:Epis[oó]dio|Episode|Ep\.?)\s*(\d+)/i);
@@ -1915,14 +1926,24 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
-    async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(repaired||lists.length!==saved.lists.length||saved.active!==appState.activePlaylistId)await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
+    function persistImportedLists(){
+      const entries=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({p,source:temporaryPlaylistSources.get(p.id)})),active=desiredActivePlaylist||appState.activePlaylistId;
+      playlistSaveQueue=playlistSaveQueue.catch(()=>{}).then(async()=>{let db;try{db=await playlistDatabase();let key=null;try{key=await LumiaVault.key(db,entries.some(e=>!!e.source));}catch(_){}
+        const lists=[];for(const {p,source} of entries){let sealed=p.sealed||null;if(source&&key){sealed=await LumiaVault.seal(key,p.id,source);p.sealed=sealed;}
+          lists.push({id:p.id,name:p.name,type:p.type,url:'',direct:!!p.direct,sealed,items:p.items.map((i,n)=>({...i,seriesCatalog:isSeriesCatalog(i),url:'lumia-restore:'+p.id+':'+n,logo:p.direct?'':i.logo}))});}
+        await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');tx.objectStore('state').put({lists,active},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+        if(entries.some(e=>e.source&&!key))showToast('Catálogo salvo; este navegador não permite proteção e recuperação automática das credenciais.','info');
+      }catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}finally{if(db)db.close();}});return playlistSaveQueue;
+    }
+    async function restoreImportedLists(){let db;try{db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');let key=null;try{key=await LumiaVault.key(db,false)}catch(_){}for(const p of lists){repairSavedCatalogTypes(p.items);p.items.forEach((x,i)=>{x.seriesCatalog=isSeriesCatalog(x);x.url='lumia-restore:'+p.id+':'+i});const source=await LumiaVault.unseal(key,p.id,p.sealed);if(source)temporaryPlaylistSources.set(p.id,source);restoredPlaylistIds.add(p.id);}
+        desiredActivePlaylist=saved.active;appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;}}
+      catch(e){console.warn('Local playlist restore unavailable');}finally{if(db)db.close();}}
     function activateAndOpenPlaylist(plId) {
-      appState.activePlaylistId = plId;
+      appState.activePlaylistId = plId;desiredActivePlaylist=null;
       persistImportedLists();
       const pl = getActivePlaylist();
       if(!pl)return;
-      if(pl.direct&&!temporaryPlaylistSources.has(pl.id)){showToast('Renove o acesso direto. A URL não é salva neste dispositivo.','info');beginPlaylistRefresh(appState.playlists.indexOf(pl));return;}
+      if(restoredPlaylistIds.has(pl.id)&&!temporaryPlaylistSources.has(pl.id)){showToast('Renove o acesso direto. É necessário renovar uma vez para habilitar a recuperação protegida.','info');beginPlaylistRefresh(appState.playlists.indexOf(pl));return;}
       selectedCategory='TODOS';activeLiveChannelId=null;
       const items=pl.items||[];
       showToast(`Lista "${pl.name}" ativada (${items.length} itens)!`);
@@ -1931,7 +1952,7 @@
 
     function deletePlaylistById(plId) {
       appState.playlists = appState.playlists.filter(p => p.id !== plId);
-      temporaryPlaylistSources.delete(plId);playbackImports.delete(plId);
+      temporaryPlaylistSources.delete(plId);restoredPlaylistIds.delete(plId);playbackImports.delete(plId);
       if (appState.activePlaylistId === plId) {
         appState.activePlaylistId = appState.playlists[0]?.id||null;
       }
@@ -2146,7 +2167,7 @@
 
         if(previous){appState.playlists[appState.playlists.indexOf(previous)]=newPl;playbackImports.delete(previous.id);}else appState.playlists.unshift(newPl);
         refreshingPlaylistId=null;
-        if(temporarySource)temporaryPlaylistSources.set(newPl.id,temporarySource);
+        if(temporarySource)temporaryPlaylistSources.set(newPl.id,temporarySource);restoredPlaylistIds.delete(newPl.id);
         appState.activePlaylistId = newPl.id;
         await persistImportedLists();
         const epgSource=document.getElementById('new-pl-epg')?.value.trim();
@@ -2234,6 +2255,7 @@
       if(ticker) ticker.style.display = homeHighlightMode()!=='off' && currentScreen==='home' ? '' : 'none';
       document.documentElement.lang=currentLocale();
       document.documentElement.dir = currentLocale()==='ar' ? 'rtl' : 'ltr';
+      if(managed?.config)LumiaManagement.style(managed.config);
       const footerLabels={ 'footer-status-label':'Status:', 'footer-key-label':'Chave do dispositivo:', 'footer-mac-label':'Endereço MAC:' };for(const [id,label] of Object.entries(footerLabels)){const el=document.getElementById(id);if(el)el.textContent=tr(label);}updateDeviceFooterHeight();
     }
     function setTvPref(key,value) {
@@ -2319,7 +2341,7 @@
       if(settingsSection===14)settingsSection=0;
       localizedSettings().forEach((label,index)=>{if(index===14)return;const b=document.createElement('button');b.id='settings-nav-'+index;b.className='tv-focusable settings-nav-item';b.setAttribute('aria-current',String(index===settingsSection));b.textContent=tr(label);b.onclick=()=>selectSettingsSection(index);nav.appendChild(b);});
       const active=document.getElementById('settings-nav-'+settingsSection); if(active) nav.scrollTop=Math.max(0,active.offsetTop-nav.offsetTop-60);
-      if(settingsSection===0){renderGeneralOverview(panel);return;}
+      if(settingsSection===0){renderGeneralOverview(panel);if(managed?.enabled()){const b=document.createElement('button');b.className='tv-focusable settings-choice';b.textContent=managed.linked?'Dispositivo vinculado ao ADM':'Vincular ao ADM de homologação';b.disabled=managed.linked;b.onclick=async()=>{const code=prompt('Código temporário de vínculo gerado no ADM');if(!code)return;try{await managed.pair(code.trim());showToast('Vínculo registrado.');}catch(e){showToast(e.message,'error');}};panel.appendChild(b);}return;}
       if(settingsSection===3){renderStreamFormatSettings(panel);return;}
       if(settingsSection===10){renderHighlightSettings(panel);return;}
       const heading=document.createElement('h2');heading.className='text-xl font-black mb-4';heading.textContent=localizedSettings()[settingsSection];panel.appendChild(heading);
@@ -2643,7 +2665,7 @@
       if(item.type==='canais'){bindLiveAudioPrompt(video,'full-start-audio',null);const readyPlaying=video.onplaying;let saved=false;video.onplaying=()=>{readyPlaying();if(!saved){saved=true;recordPlayback(item,video);}};video.onvolumechange=()=>{if(muteButton)muteButton.textContent=video.muted?'🔇 Mudo':'🔊 Áudio';};}
       video.ontimeupdate=null;
       let lastSaved=0, resumed=false;
-      const resume=historyEntry(item);
+      const resume=managed?.config?.resume===false?{}:historyEntry(item);
       video.onloadedmetadata=()=>{if(!resumed && item.type!=='canais' && resume.position>5 && Number.isFinite(video.duration) && resume.position<video.duration-5){try{video.currentTime=resume.position;}catch(_){}}resumed=true;};
       video.ontimeupdate=()=>{if(item.type!=='canais'&&resumed && Date.now()-lastSaved>10000){lastSaved=Date.now();recordPlayback(item,video);}};
       video.onended=()=>{recordPlayback(item,video,true);if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
@@ -2856,7 +2878,7 @@
     function homeArtworkItems(items,type){
       const visible=items.filter(i=>i.type===type&&isVisibleCategory(i)),ordered=type==='canais'?visible:recentCatalogItems(visible);
       const seen=new Set(),out=[];
-      for(const item of ordered){const url=homeArtworkUrl(item.logo);if(!url||seen.has(url))continue;seen.add(url);out.push({item,url});if(out.length>=24)break;}return out;
+      for(const item of ordered){const url=homeArtworkUrl(item.logo);if(!url||seen.has(url))continue;seen.add(url);out.push({item,url});if(out.length>=8)break;}return out;
     }
     let homeHighlightReturnFocus=null;
     function openHomeArtwork(item,type,button){
@@ -2891,7 +2913,7 @@
       if(currentScreen!=='home'||!isSportsHighlight())return;
       const list=document.getElementById('sports-match-list'),label=document.getElementById('sports-feed-status');if(!list||!label)return;
       const now=Date.now(),central=homeHighlightMode()==='football';
-      const sorted=matches.filter(({event})=>central||event.status?.type?.state==='pre'&&new Date(event.date).getTime()>=now-60000).slice().sort((a,b)=>central?Number(b.event.status?.type?.state==='in')-Number(a.event.status?.type?.state==='in')||new Date(a.event.date)-new Date(b.event.date):new Date(a.event.date)-new Date(b.event.date)).slice(0,30);
+      const sorted=matches.filter(({event})=>central||event.status?.type?.state==='pre'&&new Date(event.date).getTime()>=now-60000).slice().sort((a,b)=>central?Number(b.event.status?.type?.state==='in')-Number(a.event.status?.type?.state==='in')||new Date(a.event.date)-new Date(b.event.date):new Date(a.event.date)-new Date(b.event.date)).slice(0,8);
       list.innerHTML=sorted.length?sorted.map(({event,league})=>{const comp=event.competitions?.[0]||{},teams=comp.competitors||[],home=teams.find(t=>t.homeAway==='home')||teams[0]||{},away=teams.find(t=>t.homeAway==='away')||teams[1]||{},live=event.status?.type?.state==='in',completed=event.status?.type?.completed;return '<article class="sports-match '+(live?'sports-match-live':'')+'"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[9px] font-extrabold text-purple-200 truncate">'+sportsEscape(league)+'</span><span class="text-[9px] font-black">'+sportsEscape(live?'● AO VIVO':completed?'ENCERRADO':'PRÓXIMO')+'</span></div><div class="flex items-center gap-2 text-xs font-bold"><span class="truncate flex-1">'+sportsEscape(home.team?.shortDisplayName||home.team?.displayName||'A definir')+'</span><span>'+sportsEscape(live||completed?(home.score??'—')+' × '+(away.score??'—'):'×')+'</span><span class="truncate flex-1 text-right">'+sportsEscape(away.team?.shortDisplayName||away.team?.displayName||'A definir')+'</span></div><div class="text-[10px] text-white/75 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';}).join(''):'<div class="sports-match text-xs">'+(central?'Nenhuma partida disponível.':'Nenhum próximo jogo encontrado.')+'</div>';
       label.textContent=sorted.length+' partidas';
     }
@@ -2984,19 +3006,26 @@
       try{const res=await fetch('./notifications.json',{cache:'no-store',signal:ac.signal});if(!res.ok)throw Error('Unavailable');const data=await res.json();notifications=normalizeNotifications(data);notificationOffline=false;}
       catch(_){notificationOffline=true;}finally{clearTimeout(timer);notificationBusy=false;paintNotifications();}
     }
+    function stopManagedPlayback(){if(!document.getElementById('video-player-overlay').classList.contains('hidden'))closePlayer();if(miniHls){miniHls.destroy();miniHls=null;}navigateTo('home');}
+    function lockManagedDevice(message){let lock=document.getElementById('managed-lock');if(!lock){lock=document.createElement('div');lock.id='managed-lock';lock.setAttribute('role','alert');document.body.appendChild(lock);}if(message&&!lock.textContent)stopManagedPlayback();lock.textContent=message;lock.hidden=!message;if(message&&managed?.revoked){const b=document.createElement('button');b.type='button';b.className='tv-focusable';b.style.cssText='margin:1rem;padding:1rem;border:1px solid white;border-radius:.7rem';b.textContent='Vincular novamente';b.onclick=async()=>{const code=prompt('Novo código temporário gerado no ADM');if(code)try{await managed.pair(code.trim())}catch(e){showToast(e.message,'error')}};lock.appendChild(b);}for(const id of ['app-header','app-main','sports-ticker','app-footer']){const el=document.getElementById(id);if(el){if(message)el.setAttribute('inert','');else el.removeAttribute('inert')}}}
+    function applyManagedConfig(c){if(c){for(const key of ['autoNext','livePlayer','liveBuffer','vodPlayer','streamFormat'])tvPrefs[key]=c[key];if(c.advanced.language)tvPrefs.language=c.advanced.language;}if(document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen,{catalogType});else if(c)LumiaManagement.style(c);}
     window.addEventListener('DOMContentLoaded', async () => {
       await restoreImportedLists();
+      managed=LumiaManagement.create({version:'2026.12.28-homologacao',lock:lockManagedDevice,update:applyManagedConfig,stop:stopManagedPlayback,sync:()=>syncActivePlaylist(false)});
       const footer=document.getElementById('app-footer');if(typeof ResizeObserver==='function'&&footer){const observer=new ResizeObserver(updateDeviceFooterHeight);observer.observe(footer);}window.addEventListener('resize',updateDeviceFooterHeight);
       applyTvPrefs();
       refreshDeviceFooter();
       navigateTo('home');
       window.finishLumiaSplash();
+      managed.start();
+      const savePosition=()=>{const v=document.getElementById('tv-video-element'),item=fullPlaylistQueue[fullPlaylistIndex];if(item&&item.type!=='canais'&&v.readyState>0&&!v.ended&&!document.getElementById('video-player-overlay').classList.contains('hidden'))recordPlayback(item,v)};
+      window.addEventListener('pagehide',savePosition);document.addEventListener('visibilitychange',()=>{if(document.hidden)savePosition()});
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
       // Register the displayed 10-character portal identifier using the existing private device credential.
       if(appState.macAddress&&appState.deviceKey){
         fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
       }
-      pollCloudRevision();setInterval(pollCloudRevision,20000);
+      syncActivePlaylist(true);setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
       sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);

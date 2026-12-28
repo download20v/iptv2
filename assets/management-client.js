@@ -1,0 +1,39 @@
+(function(root){
+'use strict';
+const endpoint=root.LUMIA_MANAGEMENT_ORIGIN||'';
+const icons=['minimalista','cinema','neon','dourado','cristal','colorido','retro','impacto','futurista','natal','reveillon'];
+const names=['Canais','Filmes','Séries','Listas','Ajustes','Avisos'];
+const wall={'Aurora':'serra.webp','Órbita':'orbita.webp','Natal Encantado':'wallpapers/natal-encantado.webp','Natal Dourado':'wallpapers/natal-dourado.webp','Réveillon da Cidade':'wallpapers/reveillon-cidade.webp','Réveillon Tropical':'wallpapers/reveillon-tropical.webp','Floresta Tropical':'wallpapers/floresta-tropical.webp','Lago Alpino':'wallpapers/lago-alpino.webp','Praia ao Pôr do Sol':'wallpapers/praia-por-do-sol.webp','Cachoeira':'wallpapers/cachoeira.webp','Deserto Rosado':'wallpapers/deserto-rosado.webp','Outono Dourado':'wallpapers/outono-dourado.webp','Inverno Nevado':'wallpapers/inverno-nevado.webp','Primavera Florida':'wallpapers/primavera-florida.webp','Galáxia':'wallpapers/galaxia.webp','Lua Cheia':'wallpapers/lua-cheia.webp','Aurora Boreal':'wallpapers/aurora-boreal.webp','Oceano Profundo':'wallpapers/oceano-profundo.webp','Cidade Noturna':'wallpapers/cidade-noturna.webp','Brasil Tropical':'wallpapers/brasil-tropical.webp','Tecnologia Neon':'wallpapers/tecnologia-neon.webp','Ouro & Luz':'wallpapers/ouro-luz.webp'};
+function enabled(){try{const u=new URL(endpoint);return u.protocol==='https:'&&u.origin===endpoint&&u.hostname!=='galaxstream-xc-proxy.onrender.com'}catch{return false}}
+function effective(c,now=Date.now()){if(!c)return null;const a=c.advanced||{},md=new Date(now-10800000).toISOString().slice(5,10),season=(a.seasons||[]).find(s=>s.enabled&&(s.start<=s.end?md>=s.start&&md<=s.end:md>=s.start||md<=s.end));return {...c,...(season?{theme:season.theme,visual:{...c.visual,iconTheme:season.icons}}:{}),menu:c.menu.map(m=>({...m,label:a.language==='pt-BR'?m.label:a.translations?.[a.language]?.[m.target]||m.label}))}}
+function create(hooks){
+ let link=null,publication=null,config=null,blocked=false,busy=false,last=0,revoked=false;
+ if(enabled())try{link=JSON.parse(localStorage.getItem('lumia-management-link-v1')||'null');if(link)blocked=true}catch{}
+ const cached=new Set();let timer=null;
+ async function api(body,useAuth=true){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);try{const r=await fetch(endpoint+'/management/device',{method:'POST',headers:{'Content-Type':'application/json',...(useAuth&&link?{Authorization:'Bearer '+link.credential}:{})},cache:'no-store',credentials:'omit',redirect:'error',signal:ac.signal,body:JSON.stringify({...body,...(useAuth&&link?{device:link.id}:{})})});if(r.status===401&&useAuth){blocked=true;revoked=true;hooks.lock('Vínculo revogado ou inválido.');throw Error('Vínculo recusado');}const data=await r.json();if(!r.ok)throw Error(data.error||'Falha no serviço');return data}finally{clearTimeout(t)}}
+ async function poll(){if(!link||busy||!enabled())return;busy=true;try{const data=await api({kind:'poll',version:hooks.version,viewport:innerWidth+'x'+innerHeight});last=Date.now();revoked=false;const next=effective(data.publication?.config);const changed=JSON.stringify(next)!==JSON.stringify(config);publication=data.publication;config=next;const wasBlocked=blocked;blocked=!!(data.blocked||config?.maintenance);hooks.lock(blocked?(config?.maintenance?config.notice:'Dispositivo bloqueado pelo administrador.'):'');if(changed||wasBlocked!==blocked)hooks.update(config);
+ for(const c of data.commands||[]){let ok=true;try{if(!cached.has(c.id)){if(c.action==='stop')hooks.stop();else if(c.action==='sync'){if(!await hooks.sync())throw Error('Sincronização não concluída');}else if(c.action==='refresh')hooks.update(config);else throw Error();cached.add(c.id);if(cached.size>100)cached.delete(cached.values().next().value);}}catch{ok=false}await api({kind:'ack',command:c.id,ok}).catch(()=>{});}
+ }catch(e){if(!last||Date.now()-last>90000){blocked=true;hooks.lock('Não foi possível verificar o vínculo de gerenciamento.');}}finally{busy=false}}
+ function start(){if(!enabled())return;if(link){hooks.lock('Verificando vínculo de gerenciamento…');poll()}if(!timer)timer=setInterval(poll,20000)}
+ async function pair(code){if(!enabled())throw Error('Integração não habilitada');const data=await api({kind:'pair',code},false);link={id:data.id,credential:data.credential};localStorage.setItem('lumia-management-link-v1',JSON.stringify(link));blocked=true;hooks.lock('Verificando vínculo…');await poll();return !blocked}
+ return {start,pair,get config(){return config},get allowed(){return !blocked},get linked(){return !!link},get revoked(){return revoked},enabled};
+}
+function style(c){
+ if(!c)return;
+ const v=c.visual,a=c.advanced,p=a.player,f=wall[c.theme];
+ document.body.style.background=f?'linear-gradient(#050e2444,#050b2066),url("./assets/'+f+'") center/cover':c.theme==='Escuro'?'#090d19':'';
+ document.body.style.setProperty('--managed-accent',c.accent);document.body.style.setProperty('--managed-text',v.textColor);document.body.style.setProperty('--managed-button',v.buttonColor);document.body.style.setProperty('--managed-player-accent',p.accent);document.body.style.setProperty('--managed-overlay',String(p.overlay/100));document.body.dataset.managed='true';
+ document.body.dataset.managedSize=c.layout.cardSize;document.body.dataset.managedShape=c.layout.cardShape;document.body.dataset.managedStyle=c.layout.cardStyle;
+ for(const key of ['showTitle','showAudio','showSkip','showVideoOptions','showTimeline'])document.body.dataset[key]=String(p[key]);
+ const brand=document.querySelector('#app-header .lumia-brand-word');if(brand){if(c.logo){const image=document.createElement('img');image.src=c.logo;image.alt=c.name;image.style.cssText='max-width:9rem;max-height:3rem;object-fit:contain';brand.replaceChildren(image)}else brand.textContent=c.name;brand.style.color=c.accent}
+ let clock=document.getElementById('managed-clock');if(c.clock&&!clock){clock=document.createElement('span');clock.id='managed-clock';clock.className='text-sm';document.getElementById('app-header')?.appendChild(clock)}if(clock){clock.hidden=!c.clock;clock.textContent=new Date().toLocaleTimeString(c.advanced.language,{hour:'2-digit',minute:'2-digit'})}
+}
+function menu(c,container,navigate){
+ if(!c)return;const grid=container.querySelector('.grid.grid-cols-2');if(!grid)return;
+ const old=Array.from(grid.children),visible=c.menu.filter(x=>x.visible);grid.replaceChildren();
+ grid.style.gridTemplateColumns='repeat('+Math.min(visible.length,innerWidth<640?2:c.advanced.columns==='auto'?4:Number(c.advanced.columns))+',minmax(0,1fr))';
+ grid.style.gap=({compact:'.6rem',normal:'1rem',wide:'1.7rem'})[c.advanced.spacing];grid.parentNode.style.alignItems=({top:'flex-start',center:'center',bottom:'flex-end'})[c.advanced.position];
+ for(const [i,m] of visible.entries()){const ti=names.indexOf(m.target),ii=names.indexOf(m.icon);const b=old[ti<4?ti:0].cloneNode(true);b.removeAttribute('onclick');b.onclick=()=>navigate(m.target);b.removeAttribute('data-default-focus');if(!i)b.setAttribute('data-default-focus','true');b.querySelector('span').textContent=m.label;const glyph=b.querySelector('svg');if(icons.includes(c.visual.iconTheme)){const img=document.createElement('img');img.alt='';img.className='w-16 h-16 md:w-20 md:h-20';img.src='./assets/icon-themes/'+c.visual.iconTheme+'/'+['canais','filmes','series','listas','ajustes','avisos'][ii]+'.svg';glyph.replaceWith(img)}else if(ii<4)glyph.replaceWith(old[ii].querySelector('svg').cloneNode(true));b.style.transform=m.scale==='small'?'scale(.88)':m.scale==='large'?'scale(1.06)':'';if(c.advanced.labelPlacement==='inside'){const label=b.querySelector('span');label.style.marginTop='-2rem';label.style.zIndex='1'}grid.appendChild(b);}
+}
+root.LumiaManagement={create,style,menu,effective,enabled};
+})(globalThis);

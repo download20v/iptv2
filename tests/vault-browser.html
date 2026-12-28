@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Teste de reabertura</title><script src="../assets/playlist-vault.js"></script><pre id="result">Aguardando</pre><script>
+(async()=>{const out=document.getElementById('result');try{
+const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+const open=indexedDB.open('lumia-vault-browser-test',1);open.onupgradeneeded=()=>open.result.createObjectStore('state');const db=await request(open);
+const old=await request(db.transaction('state').objectStore('state').get('catalog'));
+if(!old){const key=await LumiaVault.key(db,true);if(key.extractable)throw Error('Chave exportável');const sealed=await LumiaVault.seal(key,'fixture',{server:'https://provider.example',user:'test',pass:'secret-fixture'});const tx=db.transaction('state','readwrite');tx.objectStore('state').put({sealed},'catalog');await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=reject});db.close();location.reload();return;}
+const key=await LumiaVault.key(db,false),source=await LumiaVault.unseal(key,'fixture',old.sealed);if(source?.pass!=='secret-fixture')throw Error('Recuperação falhou');if(await LumiaVault.unseal(key,'another-id',old.sealed)!==null)throw Error('Registro trocado');if(new TextDecoder().decode(old.sealed.data).includes('secret-fixture'))throw Error('Texto aberto');db.close();out.textContent='PASSOU: chave e fonte recuperadas após recarregar; registro trocado recusado.';
+}catch(e){out.textContent='FALHOU: '+e.message}})();
+</script>
