@@ -39,3 +39,12 @@ test('pagehide and visibility listeners save the correct playlist and item',()=>
  events.pagehide();docEvents.visibilitychange();assert.equal(saves.length,2);assert.equal(saves[0][0].name,'Episódio 2');assert.equal(saves[0][3],'series-source');assert.equal(saves[0][1].currentTime,4.5);
  video.ended=true;events.pagehide();assert.equal(saves.length,2);video.ended=false;context.setContext({item:{type:'canais'},ready:true});events.pagehide();assert.equal(saves.length,2);
 });
+test('portrait VOD rail overrides full-height utility and reserves space for the catalogue',()=>{
+ const css=between('/* Dedicated VOD sizing:','@media(max-width:700px){#player-options');
+ assert.match(css,/@media\(max-width:900px\) and \(orientation:portrait\)/);
+ assert.match(css,/#app-main \.vod-screen>\.vod-layout\{[^}]*flex-direction:column;[^}]*height:0;[^}]*min-height:0/);
+ assert.match(css,/#app-main \.vod-screen \.vod-categories\{[^}]*height:50px;min-height:50px;max-height:50px;flex:0 0 50px;overflow-x:auto;overflow-y:hidden/);
+ assert.match(css,/#app-main \.vod-screen \.vod-categories>button\{[^}]*height:38px;min-height:38px;flex:0 0 auto/);
+ assert.match(css,/#app-main \.vod-screen \.vod-content\{[^}]*height:0;[^}]*flex:1 1 0%;overflow-x:hidden;overflow-y:auto/);
+ assert.match(between('function renderVodGridScreen(','const seriesCache='),/<div class="vod-screen /);
+});

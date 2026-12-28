@@ -418,19 +418,25 @@
     #tv-video-element[data-lumia-aspect="cover"]{object-fit:cover!important}
     #tv-video-element[data-lumia-aspect="wide"]{position:absolute;top:50%;left:50%;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);transform:translate(-50%,-50%);object-fit:fill!important}
     #tv-video-element[data-lumia-aspect="standard"]{position:absolute;top:50%;left:50%;width:min(100vw,133.3333vh);height:min(100vh,75vw);transform:translate(-50%,-50%);object-fit:fill!important}
-    /* A narrow phone needs horizontal categories, not a fixed TV sidebar. */
-    @media(max-width:700px) and (orientation:portrait){
-      .vod-toolbar{display:flex;flex-wrap:wrap;padding:8px 10px 5px;gap:6px;flex-shrink:0}
-      .vod-search-controls{flex:1 1 100%;max-width:none;min-width:0;justify-content:flex-start}
-      .vod-search-controls input{min-width:0;flex:1 1 auto;width:0}
-      .vod-search-controls button{font-size:11px;max-width:42%;white-space:normal}
-      .vod-layout{display:flex;flex-direction:column;min-height:0;gap:6px;padding:0 8px 8px}
-      .vod-categories{display:flex;flex-direction:row;align-items:stretch;gap:6px;width:100%;height:auto;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;padding:3px 3px 6px;white-space:nowrap}
-      .vod-categories>button{width:auto;flex:0 0 auto;margin:0!important;white-space:nowrap}
-      .vod-content{width:100%;height:auto;min-width:0;min-height:0;flex:1 1 0;overflow-y:auto}
-      .vod-poster-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-      .vod-detail-panel{max-height:92vh;padding:12px;gap:12px;min-width:0}
-      .vod-detail-panel>img{max-width:94px}
+    /* Dedicated VOD sizing: scoped selectors outrank runtime Tailwind utilities.
+       A permanent height on the rail prevents the h-full sidebar from covering the catalogue. */
+    @media(max-width:900px) and (orientation:portrait){
+      #app-main .vod-screen{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;min-width:0;overflow:hidden}
+      #app-main .vod-screen .vod-toolbar{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;box-sizing:border-box;width:100%;min-width:0;padding:12px 12px 6px;gap:7px;flex:0 0 auto}
+      #app-main .vod-screen .vod-toolbar>div:first-child{width:100%;min-width:0;gap:10px}
+      #app-main .vod-screen .vod-toolbar>div:last-child{display:none}
+      #app-main .vod-screen .vod-search-controls{display:flex;flex:0 0 auto;width:100%;max-width:none;min-width:0;justify-content:flex-start;gap:6px}
+      #app-main .vod-screen .vod-search-controls input{min-width:0;flex:1 1 0%;width:0;max-width:none;padding:8px 10px;font-size:13px}
+      #app-main .vod-screen .vod-search-controls button{flex:0 0 auto;font-size:11px;max-width:48%;padding:7px 9px;line-height:1.2;white-space:normal}
+      #app-main .vod-screen>.vod-layout{display:flex;flex-direction:column;flex:1 1 0%;height:0;min-height:0;min-width:0;width:100%;gap:6px;padding:0 8px 8px;overflow:hidden}
+      #app-main .vod-screen .vod-categories{display:flex;flex-direction:row;align-items:center;gap:6px;width:100%;min-width:0;max-width:100%;height:50px;min-height:50px;max-height:50px;flex:0 0 50px;overflow-x:auto;overflow-y:hidden;padding:4px;white-space:nowrap}
+      #app-main .vod-screen .vod-categories>button{width:auto;max-width:none;height:38px;min-height:38px;flex:0 0 auto;margin:0;padding:6px 10px;white-space:nowrap}
+      #app-main .vod-screen .vod-categories>button span{flex-shrink:0;overflow:visible;text-overflow:clip}
+      #app-main .vod-screen .vod-content{width:100%;height:0;min-width:0;min-height:0;flex:1 1 0%;overflow-x:hidden;overflow-y:auto;padding:1px 2px}
+      #app-main .vod-screen .vod-poster-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:3px}
+      #app-main .vod-screen .vod-poster-grid>button{min-width:0;width:100%}
+      #app-main .vod-screen .vod-detail-panel{max-height:92vh;padding:12px;gap:12px;min-width:0}
+      #app-main .vod-screen .vod-detail-panel>img{max-width:94px}
     }
     @media(max-width:700px){#player-options{top:7rem;max-height:calc(100% - 8rem)}#player-top-bar{flex-wrap:wrap;gap:.3rem}#player-top-bar>div:last-child{flex-wrap:wrap}}
   </style>
@@ -1695,7 +1701,7 @@
       const timeStr = formatAppClock(now);
 
       container.innerHTML = `
-        <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
+        <div class="vod-screen w-full h-full flex flex-col overflow-hidden relative screen-animate">
           <div class="festive-snow absolute inset-0 z-0"></div>
           <div class="festive-lights w-full absolute top-0 left-0 z-10"></div>
 

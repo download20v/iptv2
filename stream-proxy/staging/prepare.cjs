@@ -16,6 +16,6 @@ const tests=spawnSync(process.execPath,['--test','--test-reporter=tap',path.join
 process.stdout.write(tests.stdout||'');process.stderr.write(tests.stderr||'');
 const count=k=>Number(new RegExp('^# '+k+' (\\d+)$','m').exec(tests.stdout||'')?.[1]||0);
 const report={tests:count('tests'),passed:count('pass'),failed:count('fail'),skipped:count('skipped'),builtAt:new Date().toISOString()};
-if(tests.status!==0||report.tests<24||report.passed!==report.tests||report.failed||report.skipped)throw Error('Incomplete staging validation');
+if(tests.status!==0||report.tests<25||report.passed!==report.tests||report.failed||report.skipped)throw Error('Incomplete staging validation');
 fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify(report));
 console.log('LumiaPlay staging media and validated build prepared');
