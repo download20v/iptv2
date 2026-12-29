@@ -31,7 +31,7 @@ function createStaging({origin,password=process.env.STAGE_PASSWORD,fetcher=fetch
  return async function handler(req,res){
   try{
    const url=new URL(req.url,origin),p=url.pathname;
-   if(p==='/health')return json(res,200,{ok:true,version:'V40.1',environment:'homologacao',cloud:'isolated'});
+   if(p==='/health')return json(res,200,{ok:true,version:'V40.2',environment:'homologacao',cloud:'isolated'});
    if(!same(req.headers.authorization,auth)){res.writeHead(401,{'WWW-Authenticate':'Basic realm="LumiaPlay homologacao"','Cache-Control':'no-store'});res.end('Acesso reservado aos proprietarios');return true}
    if(p.startsWith('/isolated-cloud')||p==='/cloud')return json(res,403,{error:'Nuvem de produção isolada'});
    if(p==='/'&&req.method==='GET')return html(res,path.join(__dirname,'../index.html'));
