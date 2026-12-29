@@ -3,12 +3,17 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process'),Module=require('node:module');
 const origin='https://lumiaplay-v40-homologacao.onrender.com',provider='https://fixture.example';
 const listen=s=>new Promise(resolve=>s.listen(0,'127.0.0.1',()=>resolve(s.address().port)));
-test('HTTP XC catalog, seasons and episodes, MP4 Range and provider denial',async()=>{
+test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, supplier denial',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumia-vod-')),file=path.join(dir,'clip.mp4');
  const gen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',file]);assert.equal(gen.status,0,String(gen.stderr));
  const bytes=fs.readFileSync(file);let deny=false;
+ const tsFile=path.join(dir,'clip.ts');const tsGen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-f','mpegts',tsFile]);assert.equal(tsGen.status,0);const ts=fs.readFileSync(tsFile);
+
  const supplier=http.createServer((req,res)=>{
    const u=new URL(req.url,provider);
+   if(u.pathname==='/catalog.m3u')return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXTINF:-1,Canal HLS\n'+provider+'/live.m3u8\n#EXTINF:-1,Canal TS\n'+provider+'/clip.ts');
+   if(u.pathname==='/live.m3u8')return res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nclip.ts\n#EXT-X-ENDLIST');
+   if(u.pathname==='/clip.ts')return res.writeHead(200,{'content-type':'video/mp2t','content-length':ts.length}).end(ts);
    if(u.pathname==='/get.php')return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:3,\nseg.ts');
    if(u.pathname==='/player_api.php'){
      const action=u.searchParams.get('action');let data;
@@ -53,6 +58,12 @@ test('HTTP XC catalog, seasons and episodes, MP4 Range and provider denial',asyn
      const full=await fetch(local(link),{headers});assert.equal(full.status,200);const content=Buffer.from(await full.arrayBuffer());assert.deepEqual(content,bytes);
      const probe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height','-of','json','-i','pipe:0'],{input:content});assert.equal(probe.status,0);assert.equal(JSON.parse(probe.stdout).streams[0].codec_name,'h264');
    }
+   const channelList=await fetch(base+'/m3u',{method:'POST',headers,body:JSON.stringify({url:provider+'/catalog.m3u'})});assert.equal(channelList.status,200);
+   const urls=(await channelList.json()).playlist.split('\n').filter(l=>l.startsWith('https:'));assert.equal(urls.length,2);
+   const hls=await fetch(local(urls[0]),{headers});assert.equal(hls.status,200);const manifest=await hls.text();assert.match(manifest,/#EXTM3U/);const segment=manifest.split('\n').find(l=>l.startsWith('/stream/'));assert(segment);
+   const seg=await fetch(base+segment,{headers});assert.equal(seg.status,200);assert.deepEqual(Buffer.from(await seg.arrayBuffer()),ts);
+   const channel=await fetch(local(urls[1]),{headers});assert.equal(channel.status,200);assert.deepEqual(Buffer.from(await channel.arrayBuffer()),ts);
+   const tsProbe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json','pipe:0'],{input:ts});assert.equal(tsProbe.status,0);assert.equal(JSON.parse(tsProbe.stdout).streams[0].codec_name,'h264');
    const lost=local(series).replace(/\/series\/[a-f0-9]{48}\//,'/series/'+'f'.repeat(48)+'/');assert.equal((await fetch(lost,{headers})).status,410);
    deny=true;assert.equal((await fetch(local(series),{headers})).status,403);assert.equal((await fetch(local(film),{headers})).status,403);
  }finally{server?.closeAllConnections();server?.close();supplier.closeAllConnections();supplier.close();fs.rmSync(dir,{recursive:true,force:true});}

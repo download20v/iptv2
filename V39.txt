@@ -1,0 +1,1 @@
+V39 parcial: escudos ESPN e dez ligas adicionais. API real, ADM e deploy não validados. Base V38; sem alterações remotas.

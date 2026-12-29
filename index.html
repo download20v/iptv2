@@ -13,6 +13,14 @@
     (function(){var ua=navigator.userAgent||'';if(/smart[- ]?tv|hbbtv|tizen|webos|netcast|viera|bravia|android tv|google tv|aftb|aftm|aftt|aftmm|aftss|shield android tv|roku|hisense|vidaa|vizio|googletv|ce-html/i.test(ua))document.documentElement.setAttribute('data-tv-device','true');})();
   </script>
 
+  <script>
+  (function(){
+    if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(){while(this.firstChild)this.removeChild(this.firstChild);for(var i=0;i<arguments.length;i++){var n=arguments[i];this.appendChild(typeof n==='string'?document.createTextNode(n):n);}};
+    if(!Element.prototype.remove)Element.prototype.remove=function(){if(this.parentNode)this.parentNode.removeChild(this);};
+    if(!Object.fromEntries)Object.fromEntries=function(items){var out={};var list=Array.from(items);for(var i=0;i<list.length;i++)out[list[i][0]]=list[i][1];return out;};
+    if(!Number.isNaN)Number.isNaN=function(v){return typeof v==='number'&&isNaN(v);};
+  })();
+  </script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
@@ -901,7 +909,6 @@
 
     let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false, pendingCloudActive=null;
     async function syncActivePlaylist(automatic=false) {
-      if(!automatic)showToast('Homologação isolada: importe a lista localmente. A nuvem de produção não é utilizada.', 'info');return;
       if(cloudSyncBusy)return;
       cloudSyncBusy=true;
       try{
@@ -915,7 +922,7 @@
       try {
         const response = await fetch('/isolated-cloud/sync', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey':'homologacao' },
+          headers: { 'Content-Type': 'application/json', 'X-LumiaPlay-Stage':'v41' },
           body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey })
         });
         const data = await response.json().catch(() => ({}));
@@ -923,7 +930,7 @@
         if(!Array.isArray(data.playlists))throw Error('Resposta de sincronização inválida');
         const remoteIds=new Set(data.playlists.map(p=>'cloud-'+p.id));
         const previousCount=appState.playlists.length;
-        appState.playlists=appState.playlists.filter(p=>!p.id.startsWith('cloud-')||remoteIds.has(p.id));
+        // V41: listas anteriormente sincronizadas não são removidas automaticamente.
         const removed=previousCount-appState.playlists.length;
         if(!appState.playlists.some(p=>p.id===appState.activePlaylistId))appState.activePlaylistId=appState.playlists[0]?.id||null;
         let imported = 0;
@@ -936,7 +943,7 @@
           if (remote.payload.startsWith('#GALAXSTREAM_SOURCE:')) {
             const streamed = await fetch('/isolated-cloud/playlists/stream', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'apikey':'homologacao' },
+              headers: { 'Content-Type': 'application/json', 'X-LumiaPlay-Stage':'v41' },
               body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
             });
             if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
@@ -951,6 +958,7 @@
           const id = 'cloud-' + remote.id;
           playbackImports.delete('cloud-session:'+id);
           const existing = appState.playlists.findIndex(x => x.id === id);
+          if(/^https?:\/\//i.test(remote.payload))temporaryPlaylistSources.set(id,remote.payload);
           const cloudPlaylist = { id, name: remote.name || 'Lista sincronizada', type: remote.type || 'm3u', url: remote.payload, items };
           if (existing >= 0) appState.playlists[existing] = cloudPlaylist;
           else appState.playlists.unshift(cloudPlaylist);
@@ -959,9 +967,10 @@
         }
         const complete=data.playlists.every(p=>appState.playlists.some(x=>x.id==='cloud-'+p.id&&x.url===p.payload));
         if(complete)cloudRevision=Number(data.revision);
-        if(pendingCloudActive&&appState.playlists.some(p=>p.id===pendingCloudActive)){appState.activePlaylistId=pendingCloudActive;pendingCloudActive=null;}else if(pendingCloudActive&&!remoteIds.has(pendingCloudActive))pendingCloudActive=null;
+        if(pendingCloudActive&&appState.playlists.some(p=>p.id===pendingCloudActive)){appState.activePlaylistId=pendingCloudActive;pendingCloudActive=null;}
         if (imported||removed) {
           if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;
+          await persistImportedLists();
           if(['home','lists'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen);
           if(!automatic)showToast(`${imported} lista(s) sincronizada(s); ${removed} removida(s).`);
         } else {
@@ -973,10 +982,10 @@
       }
       }finally{cloudSyncBusy=false;}
     }
-    async function pollCloudRevision(){return;
+    async function pollCloudRevision(){
       if(cloudPollBusy||cloudSyncBusy||document.hidden||!appState.macAddress||!appState.deviceKey||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;
       cloudPollBusy=true;
-      try{const r=await fetch('/isolated-cloud/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'homologacao'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
+      try{const r=await fetch('/isolated-cloud/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','X-LumiaPlay-Stage':'v41'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
     }
 
     const playbackImports = new Map();
@@ -1027,7 +1036,7 @@
         resolve().catch(fail);
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
-      const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/galaxstream-xc-proxy\.onrender\.com\/stream\//i.test(url));
+      const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/lumiaplay-v40-homologacao\.onrender\.com\/stream\//i.test(url));
       if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
@@ -2022,7 +2031,7 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u').map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct||p.id.startsWith('cloud-')?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
     async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');for(const p of lists){if(p.source){temporaryPlaylistSources.set(p.id,p.source);restoredSources.add(p.id);delete p.source;}}let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(typeof saved.active==='string'&&saved.active.startsWith('cloud-'))pendingCloudActive=saved.active;if(repaired||lists.length!==saved.lists.length||(!pendingCloudActive&&saved.active!==appState.activePlaylistId))await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       pendingCloudActive=null;
@@ -2104,9 +2113,9 @@
               <p class="text-sm text-sky-100/90">Escaneie o QR Code com a câmera do celular para conectar esta TV automaticamente.</p>
               <div>
                 <p class="pairing-method mb-1">OU ACESSE PELO NAVEGADOR</p>
-                <a class="tv-focusable pairing-link" href="https://lumiaplay-portal.onrender.com/" target="_blank" rel="noopener noreferrer">https://lumiaplay-portal.onrender.com/</a>
+                <a class="tv-focusable pairing-link" href="/portal" target="_blank" rel="noopener noreferrer">Portal de homologação</a>
               </div>
-              <p class="text-xs md:text-sm text-white/80">Informe o endereço MAC e a chave do dispositivo exibidos no aplicativo.</p>
+              <p class="text-xs md:text-sm text-white/80">Use o vínculo temporário gerado pelo QR Code deste ambiente de teste.</p>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
             </div>
             <div class="pairing-qr-frame">
@@ -2144,7 +2153,6 @@
       const status = document.getElementById('tv-pairing-status');
       const qrBox = document.getElementById('tv-pairing-qr');
       if (!status || !qrBox) return;
-      status.textContent='Homologação isolada: use importação local; portal oficial não vincula este dispositivo de teste.';qrBox.textContent='Vínculo de produção desativado';return;
       if (!appState.macAddress || !appState.deviceKey) {
         status.textContent = 'Preparando a identificação automática deste dispositivo…';
         status.className = 'text-xs font-bold text-amber-300';
@@ -2157,11 +2165,14 @@
       try {
         const response = await fetch('/isolated-cloud/pairing/create', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey':'homologacao' },
+          headers: { 'Content-Type': 'application/json', 'X-LumiaPlay-Stage':'v41' },
           body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'LumiaPlay Smart TV' })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.success || !data.pairing_url) throw new Error(data.message || `API indisponível (HTTP ${response.status}).`);
+        if(typeof data.qr_data_url==='string'&&/^data:image\/png;base64,/.test(data.qr_data_url)){
+          qrBox.textContent='';const img=document.createElement('img');img.src=data.qr_data_url;img.alt='QR Code temporário de homologação';img.style.width='100%';img.style.height='100%';img.style.display='block';qrBox.appendChild(img);status.textContent='QR Code gerado. Escaneie com o celular para vincular esta TV.';status.className='text-xs font-bold text-emerald-300';return;
+        }
         const libraryReady = await loadQrLibrary();
         if (!libraryReady) {
           qrBox.innerHTML = '<div class="p-2 text-center text-slate-800 text-xs font-bold">Não foi possível carregar o gerador local do QR. Verifique a conexão da TV e tente novamente.</div>';
@@ -2935,15 +2946,7 @@
 
 
     // Calendário e placares de futebol: feed público ESPN, sem chave de API.
-    const SPORTS_LEAGUES = [
-      { id: 'bra.1', name: 'Brasileirão' },
-      { id: 'bra.copa_do_brazil', name: 'Copa do Brasil' },
-      { id: 'conmebol.libertadores', name: 'Libertadores' },
-      { id: 'uefa.champions', name: 'Champions League' },
-      { id: 'eng.1', name: 'Premier League' },
-      { id: 'esp.1', name: 'La Liga' },
-      {id:'bra.2',name:'Brasileirão Série B'}, {id:'conmebol.sudamericana',name:'Sul-Americana'}, {id:'uefa.europa',name:'Europa League'}, {id:'ita.1',name:'Serie A'}, {id:'ger.1',name:'Bundesliga'}, {id:'fra.1',name:'Ligue 1'}, {id:'por.1',name:'Liga Portugal'}, {id:'fifa.world',name:'Copa do Mundo'}, {id:"eng.fa",name:"FA Cup"}, {id:"eng.league_cup",name:"Copa da Liga Inglesa"}, {id:"esp.copa_del_rey",name:"Copa do Rei"}, {id:"ita.coppa_italia",name:"Copa da Itália"}, {id:"ger.dfb_pokal",name:"Copa da Alemanha"}, {id:"fra.coupe_de_france",name:"Copa da França"}, {id:"arg.1",name:"Campeonato Argentino"}, {id:"mex.1",name:"Liga MX"}, {id:"usa.1",name:"MLS"}, {id:"afc.cup",name:"Copa da Ásia"}
-    ];
+    const SPORTS_LEAGUES = [{"id": "bra.1", "name": "Brasileirão"}, {"id": "bra.copa_do_brazil", "name": "Copa do Brasil"}, {"id": "conmebol.libertadores", "name": "Libertadores"}, {"id": "uefa.champions", "name": "Champions League"}, {"id": "eng.1", "name": "Premier League"}, {"id": "esp.1", "name": "La Liga"}, {"id": "bra.2", "name": "Brasileirão Série B"}, {"id": "conmebol.sudamericana", "name": "Sul-Americana"}, {"id": "uefa.europa", "name": "Europa League"}, {"id": "ita.1", "name": "Serie A"}, {"id": "ger.1", "name": "Bundesliga"}, {"id": "fra.1", "name": "Ligue 1"}, {"id": "por.1", "name": "Liga Portugal"}, {"id": "fifa.world", "name": "Copa do Mundo"}, {"id": "eng.fa", "name": "FA Cup"}, {"id": "eng.league_cup", "name": "Copa da Liga Inglesa"}, {"id": "esp.copa_del_rey", "name": "Copa do Rei"}, {"id": "ita.coppa_italia", "name": "Copa da Itália"}, {"id": "ger.dfb_pokal", "name": "Copa da Alemanha"}, {"id": "fra.coupe_de_france", "name": "Copa da França"}, {"id": "arg.1", "name": "Campeonato Argentino"}, {"id": "mex.1", "name": "Liga MX"}, {"id": "usa.1", "name": "MLS"}, {"id": "afc.cup", "name": "Copa da Ásia"}, {"id": "bra.3", "name": "Brasileirão Série C"}, {"id": "bra.4", "name": "Brasileirão Série D"}, {"id": "bra.camp.paulista", "name": "Campeonato Paulista"}, {"id": "bra.camp.carioca", "name": "Campeonato Carioca"}, {"id": "bra.camp.mineiro", "name": "Campeonato Mineiro"}, {"id": "bra.camp.gaucho", "name": "Campeonato Gaúcho"}, {"id": "bra.copa_do_nordeste", "name": "Copa do Nordeste"}, {"id": "uefa.euro", "name": "Eurocopa"}];
     let sportsConfig={enabled:true,maxMatches:8,showLogos:true,leagues:SPORTS_LEAGUES.map(x=>x.id)};
     let sportsTickerBusy = false;
     let sportsLastMatches = (()=>{try{const v=JSON.parse(localStorage.getItem('lumiaplay_v40_sports_cache')||'null');return v&&Date.now()-v.at<21600000&&Array.isArray(v.matches)?v.matches:[];}catch(_){return [];}})();
@@ -3015,7 +3018,7 @@
     async function refreshSportsTicker(manual = false) {
       const list = document.getElementById('sports-match-list');
       const label = document.getElementById('sports-feed-status');
-      if (!list || sportsTickerBusy || currentScreen!=='home'||!isSportsHighlight()) return;
+      if (document.hidden || !list || sportsTickerBusy || currentScreen!=='home'||!isSportsHighlight()) return;
       sportsTickerBusy = true;
       if (manual) label.textContent = 'Atualizando…';
       try {
@@ -3102,13 +3105,13 @@
       window.finishLumiaSplash();
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
       // Register the displayed 10-character portal identifier using the existing private device credential.
-      if(false){
-        fetch('/isolated-cloud/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'homologacao'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
+      if(appState.macAddress&&appState.deviceKey){
+        fetch('/isolated-cloud/portal/register',{method:'POST',headers:{'Content-Type':'application/json','X-LumiaPlay-Stage':'v41'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');else pollCloudRevision();}).catch(()=>{});
       }
       pollCloudRevision();setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
-      sportsTickerTimer = setInterval(() => refreshSportsTicker(), 60 * 1000);
+      sportsTickerTimer = setInterval(() => refreshSportsTicker(), 30 * 1000);
     });
   </script>
 </body>

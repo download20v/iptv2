@@ -94,5 +94,37 @@
   {
     "id": "afc.cup",
     "name": "Copa da Ásia"
+  },
+  {
+    "id": "bra.3",
+    "name": "Brasileirão Série C"
+  },
+  {
+    "id": "bra.4",
+    "name": "Brasileirão Série D"
+  },
+  {
+    "id": "bra.camp.paulista",
+    "name": "Campeonato Paulista"
+  },
+  {
+    "id": "bra.camp.carioca",
+    "name": "Campeonato Carioca"
+  },
+  {
+    "id": "bra.camp.mineiro",
+    "name": "Campeonato Mineiro"
+  },
+  {
+    "id": "bra.camp.gaucho",
+    "name": "Campeonato Gaúcho"
+  },
+  {
+    "id": "bra.copa_do_nordeste",
+    "name": "Copa do Nordeste"
+  },
+  {
+    "id": "uefa.euro",
+    "name": "Eurocopa"
   }
 ]

@@ -25,7 +25,7 @@ function convertLive(input,res,session,key,format){
  child.stdout.once('readable',()=>{if(ended)return;started=true;clearTimeout(startTimer);res.writeHead(200,{'Content-Type':'video/mp2t'});child.stdout.pipe(res,{end:false});console.info('IPTV FFmpeg: conversion started');});input.pipe(child.stdin);
 }
 const fs=require('fs'),pathModule=require('path');
-const vendorFiles=new Map([['/vendor/hls-1.7.4.js','hls.js/dist/hls.min.js'],['/vendor/mpegts-1.7.3.js','mpegts.js/dist/mpegts.min.js'],['/vendor/dash-4.7.4.js','dashjs/dist/dash.all.min.js']].map(([route,file])=>[route,pathModule.join(__dirname,'node_modules',file)]));
+const vendorFiles=new Map([['/vendor/hls-1.7.4.js','hls.js/dist/hls.min.js'],['/vendor/mpegts-1.7.3.js','mpegts.js/dist/mpegts.js'],['/vendor/dash-4.7.4.js','dashjs/dist/dash.all.min.js']].map(([route,file])=>[route,pathModule.join(__dirname,'node_modules',file)]));
 function serveVendor(req,res,route){let file=vendorFiles.get(route);if(route==='/vendor/mpegts-1.7.3.js'&&(!file||!fs.existsSync(file))){const alternatives=['mpegts.js/dist/mpegts.js','mpegts-legacy/dist/mpegts.min.js','mpegts-legacy/dist/mpegts.js'].map(v=>pathModule.join(__dirname,'node_modules',v));file=alternatives.find(v=>fs.existsSync(v));}if(!file||!fs.existsSync(file))return json(res,404,{error:'Biblioteca indisponível'});res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});const stream=fs.createReadStream(file);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);}
 console.info('IPTV MPEGTS legacy:',fs.existsSync(pathModule.join(__dirname,'node_modules/mpegts-legacy/dist/mpegts.min.js')));console.info('IPTV vendor libraries:',[...vendorFiles].map(([route,file])=>route+':'+fs.existsSync(file)).join(' '));
 function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(obj))}
@@ -92,19 +92,12 @@ if(path==='/cloud'&&req.method==='POST'){stage='cloud-auth';
 if(req.headers.origin!==origin)return json(res,403,{error:'Origem inválida'});
 const ip=req.socket.remoteAddress,n=(limits.get(ip)||0)+1;limits.set(ip,n);if(n>20)return json(res,429,{error:'Limite temporário'});makeRoom();
 const b=JSON.parse(await read(req,8192));if(!b.mac_address||!b.device_key||!b.playlist_id)return json(res,400,{error:'Identificação necessária'});
-const api='http://127.0.0.1:1/disabled';
-const headers={'Content-Type':'application/json',apikey:'homologacao'};
-const auth={mac_address:b.mac_address,device_key:b.device_key};
-const response=await fetch(api+'/sync',{method:'POST',headers,body:JSON.stringify(auth),redirect:'error',signal:AbortSignal.timeout(30000)});
-if(!response.ok)return json(res,[401,403,429].includes(response.status)?response.status:502,{error:'Falha na autorização da nuvem (HTTP '+response.status+')'});
-const data=JSON.parse(await read(response.body,110*1024*1024));
-const p=data.success&&Array.isArray(data.playlists)&&data.playlists.find(v=>String(v.id)===String(b.playlist_id));
+let p;try{p=await staging.getPlaylist(b)}catch{return json(res,403,{error:'Lista não autorizada'});}
 if(!p||typeof p.payload!=='string')return json(res,403,{error:'Lista não autorizada'});
 let raw=p.payload;stage='cloud-catalog';
 const session={id:token(),links:new Map(),exp:Date.now()+12*3600000,active:0};
 let input;
-if(raw.startsWith('#GALAXSTREAM_SOURCE:')){stage='cloud-source-request';const q=await fetch(api+'/playlists/stream',{method:'POST',headers,body:JSON.stringify({...auth,playlist_id:String(p.id)}),redirect:'error',signal:AbortSignal.timeout(90000)});if(!q.ok)return json(res,[401,403,429].includes(q.status)?q.status:502,{error:'Catálogo da nuvem indisponível (HTTP '+q.status+')'});if(!q.body)throw Error('Corpo do catálogo indisponível');input=q.body;}
-else if(/^https?:\/\//i.test(raw)){stage='cloud-provider-request';const q=await follow(raw);if(q.res.statusCode!==200){const status=q.res.statusCode;q.res.destroy();return json(res,[401,403,429].includes(status)?status:502,{error:'Fornecedor retornou HTTP '+status});}input=q.res;}
+if(/^https?:\/\//i.test(raw)){stage='cloud-provider-request';const q=await follow(raw);if(q.res.statusCode!==200){const status=q.res.statusCode;q.res.destroy();return json(res,[401,403,429].includes(status)?status:502,{error:'Fornecedor retornou HTTP '+status});}input=q.res;}
 else{input=[Buffer.from(raw)];}
 stage='cloud-catalog-read';const registered=await registerCloudCatalog(input,session);
 sessions.set(session.id,session);console.info('IPTV cloud catalog registered:',registered.items,'limited:',registered.limited);return json(res,200,{session:session.id,items:registered.items,limited:registered.limited});

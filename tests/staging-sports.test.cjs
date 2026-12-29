@@ -16,7 +16,7 @@ test('ADM e app compartilham configuração autenticada; rejeita origem externa;
  const data=await (await fetch(base+'/sports/today',{headers})).json();assert.equal(data.matches.length,1);assert.equal(data.failed,0);assert.equal(data.dates,'20261229-20261229');
  await fetch(base+'/sports/today',{headers});assert.equal(queries,1);
  assert.equal((await fetch(base+'/isolated-cloud/register',{headers,method:'POST'})).status,403);
- assert.equal((await fetch(base+'/cloud',{headers,method:'POST'})).status,403);
+ assert.equal((await fetch(base+'/cloud',{headers,method:'POST'})).status,404);
  assert.equal((await fetch(base+'/health')).status,200);
  }finally{server.closeAllConnections();server.close();fs.rmSync(dir,{recursive:true,force:true})}
 });

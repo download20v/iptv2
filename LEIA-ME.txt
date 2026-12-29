@@ -1,0 +1,56 @@
+LUMIAPLAY — PATCH V37 FILMES E SÉRIES
+29/12/2026 | Base: versão ativa no Render, commit
+762ec70ab4b1125937a2539397bfffc1e297102c (correção de autoplay Claude).
+Este ZIP é um PATCH, não o aplicativo completo. Contém index.html, o proxy
+stream-proxy/server.cjs, o package.json original e testes. Não aplicar ao ZIP
+V36: são arquiteturas diferentes. Não substituir produção nem enviar à branch
+main enquanto o ambiente de homologação não estiver separado.
+
+DIAGNÓSTICO
+O usuário confirmou canais funcionando, filmes travados e séries com episódios
+carregando, botão Assistir Agora desabilitado. O proxy ativo reiniciou às
+13h40:34 (Fortaleza), perto do teste, e registros indicam HTTP 403 do fornecedor
+às 13h38–13h39, sem comprovação de qual título originou cada erro.
+A sessão opaca do proxy é armazenada em memória e pode desaparecer no restart.
+O código anterior não consultava status HTTP nativo de VOD e não renovava
+corretamente episódios filhos, que não pertencem ao catálogo principal.
+A consulta de série não tinha prazo total de espera e aceitava somente arrays.
+
+ALTERADO
+- VOD independente dos canais: HTML5, HLS, MPEG-TS/FLV e DASH conforme formato,
+  autoplay com fallback silenciado, botão de gesto explícito se necessário.
+- Diagnóstico de falha do proxy, renovação apenas de sessão expirada HTTP 410,
+  preservação da identidade de filmes e episódios por chave estável e comparação
+  não ambígua. Recusas do fornecedor HTTP 401/403/404/429 preservadas.
+- Catálogo de séries com timeout, reconsulta após expiração, identificação do
+  pai de cada episódio, suporte a temporadas/episódios em arrays e objetos,
+  liberação do botão após episódios realmente disponíveis.
+- Backend distingue sessão expirada (410) de episódio/fornecedor recusado;
+  mantém limites e autorização existentes. Tratamento de 403 não é contornado.
+- As funções attachLiveStream, liveEnginePlan e startLiveWithAudio foram
+  verificadas byte a byte contra a versão publicada. Não foi alterada a rotina
+  de importação/armazenamento de listas, ADM, portal ou a identidade visual.
+
+TESTES NESTA SESSÃO
+9/9 testes aprovados, incluindo oito testes JS em ambiente simulado e uma
+integração HTTP real usando servidor fornecedor local e proxy com transporte
+injetado exclusivamente no teste: catálogo XC, 3 episódios em 2 temporadas,
+filme e episódio MP4 H.264 com vídeo gerado localmente, HTTP 206, bytes íntegros
+e FFprobe, HTTP 410, HTTP 403, fallback autoplay e prazo de consulta.
+Sintaxe de todos os scripts inline e do server.cjs aprovada.
+Resultados: tests/resultados.txt.
+Para repetir (Node 24, FFmpeg/FFprobe, dependências do proxy instaladas):
+  (cd stream-proxy && npm install --omit=dev)
+  node --test tests/*.test.cjs
+
+LIMITAÇÕES
+Sem reprodução do conteúdo comercial real: só fixture e simulação de navegador.
+Navegador local não dispõe do executável Chromium; não foram testadas TV física
+nem interface móvel real do candidato. Conteúdos com codecs incompatíveis,
+DRM, indisponibilidade ou HTTP 403 do fornecedor não são resolvidos pela troca
+de player. DASH depende do manifesto e das rotas do fornecedor; não validado
+pelo proxy deste patch. As bibliotecas opcionais de mídia não foram instaladas
+para o teste HTTP local e não foram exercitadas em navegador.
+O log atual do Render está ligado à produção main. Não existe destino separado
+de homologação identificado, portanto nenhum deploy, alteração remota de lista,
+mudança de configuração de produção ou contratação foi realizado.

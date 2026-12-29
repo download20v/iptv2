@@ -1,0 +1,9 @@
+LumiaPlay V41 — homologação no serviço Render lumiaplay-v40-homologacao (free).
+Preserva origem do navegador, armazenamento local e design do V40.2. Não altera produção, portal oficial, ADM oficial nem banco de produção.
+Novo ADM de homologação reúne esportes, dispositivos/listas de teste e backup criptografado. O painel oficial permanece separado.
+QR gerado no servidor, token aleatório de 10 minutos, uso único; portal de teste /portal; sincronização por MAC virtual e chave, com cache local e sem exclusão automática.
+Dados do servidor criptografados AES-256-GCM. Armazenamento local do Render Free é temporário: exportar backup pelo ADM antes de redeploy/reinício; restaurar mescla listas. O servidor aceita adaptador remoto isolado STAGE_DB_URL + STAGE_DB_TOKEN, ainda não configurado; não usar o banco de produção. A chave de criptografia deriva de STAGE_PASSWORD, manter seguro para restaurar backups.
+Esportes: 32 campeonatos, incluindo Paulista, Carioca, Mineiro, Gaúcho, Série C/D e Copa do Nordeste; atualização a cada 30 s com cache variável e máximo de 4 consultas externas simultâneas.
+Compatibilidade: esbuild gera scripts ES2017, polyfills básicos, QR sem depender do gerador externo; não garante todos os navegadores antigos. Dependências fixadas com package-lock.
+Testes locais: 15/15, incluindo HTTP real com fixture HLS/MPEG-TS, MP4 H.264 por Range, catálogo XC, temporadas/episódios, rejeição 403 e expiração 410, backup e QR PNG. Sem acesso a conteúdo comercial, sem teste físico de TV e sem teste DASH completo.
+Build: cd stream-proxy && npm ci --omit=dev; postinstall gera index.compat.html e roda testes adicionais. Executar na raiz: node --test tests/*.test.cjs (FFmpeg/FFprobe no PATH); node stream-proxy/server.cjs.
