@@ -409,7 +409,8 @@
     #notification-status{font-size:.72rem;color:#bcdbe9;flex-shrink:0}
     #notification-drawer .tv-focusable:focus,#notification-drawer .tv-focusable.is-focused{transform:none;outline:2px solid #8bf1ff!important;outline-offset:-2px;box-shadow:none}
     @media(max-width:700px){#notification-drawer{width:100%;min-width:0;max-width:none;padding:.75rem}.notification-header h2{font-size:1.2rem}}
-    #player-options[hidden],#player-retry[hidden]{display:none!important}
+    #player-options[hidden],#player-retry[hidden],#movie-error-panel[hidden]{display:none!important}
+    #movie-error-panel{position:absolute;z-index:23;top:50%;left:50%;transform:translate(-50%,-50%);width:min(88vw,32rem);padding:1rem 1.2rem;border-radius:.85rem;background:#111827ee;border:1px solid #ffffff50;text-align:center;overflow-wrap:anywhere;color:#fff}
     #player-options{position:absolute;z-index:25;top:5.4rem;right:var(--tv-safe-x,1rem);width:23rem;max-width:calc(100% - 2rem);max-height:calc(100% - 7rem);overflow-y:auto;padding:.8rem;display:flex;flex-direction:column;gap:.5rem;background:rgba(14,23,43,.96);border:1px solid #668aa3;border-radius:.7rem;box-shadow:0 .6rem 1.5rem rgba(0,0,0,.5);font-size:.83rem;color:#eaf8ff}
     .player-option-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
     .player-option-button{background:#20334e;color:#effaff;border:1px solid #527b94;border-radius:.45rem;padding:.55rem .7rem;font-weight:700;text-align:start;font-size:.8rem}
@@ -581,6 +582,7 @@
       <button id="player-subtitle-track" type="button" class="tv-focusable player-option-button" onclick="cyclePlayerTrack('subtitle')" disabled>Legendas: indisponíveis</button>
       <p class="player-option-note">As faixas dependem do conteúdo e do suporte do player neste aparelho.</p>
     </section>
+    <section id="movie-error-panel" role="alert" hidden><h2 class="text-lg font-black mb-2">Não foi possível reproduzir este filme</h2><p id="movie-error-message" class="text-sm text-white/90"></p><button id="movie-error-retry" type="button" hidden class="tv-focusable player-option-button mt-3" onclick="retryFullscreenPlayback()">↻ Tentar novamente</button></section>
     <button id="player-retry" type="button" hidden class="tv-focusable player-option-button" onclick="retryFullscreenPlayback()">↻ Tentar novamente</button>
   </div>
 
@@ -1156,7 +1158,7 @@
           if(!renewed&&!pl?.direct&&/HTTP\s*410\b/.test(String(reason))){
             renewed=true;engine?.destroy();engine=null;start(true).catch(fail);
           }else fail(vodError(reason));
-        });
+        },item.type==='filmes');
       }
       start().catch(fail);return {destroy(){stopped=true;starting++;engine?.destroy();}};
     }
@@ -1164,15 +1166,16 @@
       const live=videoEl&&(videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais');
       return live?attachLiveStream(videoEl,url,onReady,onError):attachLegacyVodStream(videoEl,url,onReady,onError);
     }
-    function attachLegacyVodStream(video,raw,onReady,onError){
+    function attachLegacyVodStream(video,raw,onReady,onError,movie=false){
       if(!video||!raw)return null;
       let url;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.hash||(location.protocol==='https:'&&u.protocol==='http:'))throw Error();url=u.href;}catch(_){onError?.('URL de reprodução inválida ou HTTP sem proxy HTTPS.');return null;}
+      if(movie&&vodProxyKey(url)){const u=new URL(url);u.searchParams.set('kind','filmes');url=u.href;}
       const hint=streamFormatHint(url),supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined'};
       const plan=kind=>tvPrefs.vodPlayer==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls']:['hls','native']):kind==='ts'||kind==='flv'?['ts','native']:kind==='dash'?['dash','native']:['native'];
-      let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
+      let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,movieWatch=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
       const prompt=document.getElementById('full-start-audio');
       function listen(name,fn){events.push([name,fn]);video.addEventListener(name,fn);}
-      function clean(){epoch++;clearTimeout(timer);for(const [name,fn] of events)video.removeEventListener(name,fn);events=[];if(engine){try{engine.destroy();}catch(_){}engine=null;}try{video.pause();video.removeAttribute('src');video.load();}catch(_){}prompt?.classList.add('hidden');}
+      function clean(){epoch++;clearTimeout(timer);if(movieWatch){clearInterval(movieWatch);movieWatch=null;}for(const [name,fn] of events)video.removeEventListener(name,fn);events=[];if(engine){try{engine.destroy();}catch(_){}engine=null;}try{video.pause();video.removeAttribute('src');video.load();}catch(_){}prompt?.classList.add('hidden');}
       function finish(reason){if(disposed||finished)return;finished=true;clean();onError?.(reason);}
       function revealGesture(){gesture=true;clearTimeout(timer);if(prompt){prompt.textContent='▶ Toque para reproduzir';prompt.classList.remove('hidden');}document.getElementById('player-loading')?.classList.add('hidden');}
       function play(){
@@ -1192,7 +1195,7 @@
         const recent=info?.failure&&Date.now()-info.failure.at<120000?info.failure:null;
         const code=Number(info?.status||recent?.status);
         if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':('Fornecedor retornou HTTP '+code));return;}
-        if(recent?.message&&/não vídeo|documento/i.test(recent.message)){waiting=false;finish(recent.message);return;}
+        if(recent?.message&&/não vídeo|documento|intervalo de vídeo inválido/i.test(recent.message)){waiting=false;finish(recent.message);return;}
         const detected=info?.media?.format;
         const actual={m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file'}[detected];
         if(actual){actualHint=actual;queue=[...new Set([...plan(actual),...queue])].filter(k=>!attempted.has(k)&&(k==='native'||supported[k]));}
@@ -1206,7 +1209,14 @@
         const valid=()=>!disposed&&!finished&&token===epoch;
         listen('loadeddata',()=>{if(valid())play();});
         listen('canplay',()=>{if(valid())play();});
-        listen('playing',()=>{if(!valid())return;gesture=false;clearTimeout(timer);if(prompt){if(video._autoMuted&&video.muted){prompt.textContent='🔊 Ativar som';prompt.classList.remove('hidden');}else prompt.classList.add('hidden');}if(!ready){ready=true;onReady?.();}});
+        const readyPlaying=()=>{if(!valid())return;
+          if(movie&&(!(video.videoWidth>0)||video.readyState<2))return;
+          gesture=false;clearTimeout(timer);if(prompt){if(video._autoMuted&&video.muted){prompt.textContent='🔊 Ativar som';prompt.classList.remove('hidden');}else prompt.classList.add('hidden');}if(!ready){ready=true;onReady?.();}};
+        listen('playing',readyPlaying);
+        if(movie){let lastTime=Number(video.currentTime)||0,lastProgress=Date.now();
+          listen('timeupdate',()=>{if(valid()&&Math.abs(video.currentTime-lastTime)>.05){lastTime=video.currentTime;lastProgress=Date.now();if(!video.paused)readyPlaying();}});
+          movieWatch=setInterval(()=>{if(!valid())return;if(video.paused||video.ended||gesture){lastProgress=Date.now();return;}if(ready&&Date.now()-lastProgress>30000)fail('Tempo excedido: o filme parou de receber dados.');},1000);
+        }
         listen('error',()=>{if(valid())fail(video.error?.code===3?'Falha na decodificação do vídeo':video.error?.code===4?'Formato ou codec não suportado pelo navegador':'Erro de mídia');});
         timer=setTimeout(()=>{if(valid()&&!ready)fail('Tempo excedido ao carregar o vídeo');},20000);
         try{
@@ -2636,13 +2646,13 @@
       fullPlayerRetryable=false;loadFullscreenIndex(fullPlaylistIndex);
     }
     let playerChromeTimer=null;
-    function showPlayerChrome(){const overlay=document.getElementById('video-player-overlay');if(!overlay||overlay.classList.contains('hidden'))return;overlay.classList.remove('player-controls-hidden');clearTimeout(playerChromeTimer);playerChromeTimer=setTimeout(function(){if(overlay.classList.contains('hidden'))return;if(!document.getElementById('player-options').hidden||!document.getElementById('player-retry').hidden){showPlayerChrome();return;}overlay.classList.add('player-controls-hidden');const active=document.activeElement;if(active&&document.getElementById('player-top-bar').contains(active))active.blur();},5000);}
+    function showPlayerChrome(){const overlay=document.getElementById('video-player-overlay');if(!overlay||overlay.classList.contains('hidden'))return;overlay.classList.remove('player-controls-hidden');clearTimeout(playerChromeTimer);playerChromeTimer=setTimeout(function(){if(overlay.classList.contains('hidden'))return;if(!document.getElementById('player-options').hidden||!document.getElementById('player-retry').hidden||!document.getElementById('movie-error-panel').hidden){showPlayerChrome();return;}overlay.classList.add('player-controls-hidden');const active=document.activeElement;if(active&&document.getElementById('player-top-bar').contains(active))active.blur();},5000);}
     document.addEventListener('mousemove',showPlayerChrome);
     document.addEventListener('touchstart',showPlayerChrome);
     function loadFullscreenIndex(idx) {
       const item = fullPlaylistQueue[idx];
       if (!item || isParentalBlocked(item)) return;
-      const uiEpoch=++fullPlayerUiEpoch;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);
+      const uiEpoch=++fullPlayerUiEpoch;document.getElementById('movie-error-panel').hidden=true;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);
       document.getElementById('player-title').textContent = item.name;
       document.getElementById('player-badge').textContent = item.category || 'AO VIVO / M3U';
 
@@ -2676,7 +2686,14 @@
         (reason) => {
           if(uiEpoch!==fullPlayerUiEpoch)return;
           loading.classList.add('hidden');
-          fullPlayerRetryable=isTemporaryFullscreenFailure(reason);document.getElementById('player-retry').hidden=!fullPlayerRetryable;
+          fullPlayerRetryable=isTemporaryFullscreenFailure(reason);document.getElementById('player-retry').hidden=item.type==='filmes'||!fullPlayerRetryable;
+          if(item.type==='filmes'){
+            const message=String(reason||'transmissão indisponível');
+            const details=/HTTP\s*403\b/.test(message)?'Fornecedor recusou o acesso ao filme (HTTP 403). Verifique sua autorização com o fornecedor.':/HTTP\s*401\b/.test(message)?'Acesso não autorizado (HTTP 401). Verifique as credenciais da lista.':message;
+            document.getElementById('movie-error-message').textContent=details;
+            document.getElementById('movie-error-retry').hidden=!fullPlayerRetryable;
+            document.getElementById('movie-error-panel').hidden=false;
+          }
           showPlayerChrome();
           showToast('Falha de reprodução: '+(reason||'transmissão indisponível')+'.', 'error');
         }
@@ -2699,7 +2716,7 @@
     }
 
     function closePlayer() {
-      fullPlayerUiEpoch++;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);setPlayerAspect('original');
+      fullPlayerUiEpoch++;document.getElementById('movie-error-panel').hidden=true;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);setPlayerAspect('original');
       const overlay = document.getElementById('video-player-overlay');
       const video = document.getElementById('tv-video-element');
       if(fullPlaylistQueue[fullPlaylistIndex] && fullPlaylistQueue[fullPlaylistIndex].type!=='canais' && video.readyState>0 && !video.ended)recordPlayback(fullPlaylistQueue[fullPlaylistIndex],video);
