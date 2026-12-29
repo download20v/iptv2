@@ -85,8 +85,21 @@ let loginAttempts=0;setInterval(()=>{loginAttempts=0},60000).unref();
 const inviteScript=`<script>(function(){var match=/^#acesso=([a-zA-Z0-9]{12,128})$/.exec(location.hash);if(!match)return;fetch('/homologacao-login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'pin='+encodeURIComponent(match[1])}).then(function(r){if(r.ok){location.replace(location.pathname+location.search);}else{console.warn('Convite expirado ou inválido.');}}).catch(function(){console.warn('Não foi possível validar o convite.');});})();</script>`;
 const directHtml=html.replace('<head>','<head>'+inviteScript);
 function testPage(res,status,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY'});res.end(body)}
+function stageAuthorized(req){const cookie=String(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('lumia_v37='))?.slice(10);return safeEqual(cookie,testCookie);}
+const pairingRoute=require('./pairing.cjs').createPairing({origin,secret:testPin,authorize:stageAuthorized,read,json,qr:async value=>require('qrcode').toDataURL(value,{width:320,margin:4,errorCorrectionLevel:'M',color:{dark:'#080b18',light:'#ffffff'}})});
 async function stageGate(req,res,path){
  if(path==='/health')return false;
+ if(await pairingRoute(req,res,path))return true;
+ if(req.method==='GET'&&path==='/homologacao/demo/list.m3u'){
+  res.writeHead(200,{'Content-Type':'application/vnd.apple.mpegurl'});res.end('#EXTM3U\n#EXTINF:-1 group-title="FILMES | TESTE",Padrão de vídeo LumiaPlay\n'+origin+'/homologacao/demo/clip.mp4\n');return true;
+ }
+ if(req.method==='GET'&&path==='/homologacao/demo/clip.mp4'){
+  const data=Buffer.from(require('fs').readFileSync(require('path').join(__dirname,'demo.b64'),'utf8'),'base64');
+  let a=0,b=data.length-1;const header=String(req.headers.range||''),range=/^bytes=(\d+)-(\d*)$/.exec(header);
+  if(header){if(!range||Number(range[1])>=data.length){res.writeHead(416,{'Content-Range':'bytes */'+data.length});res.end();return true;}a=Number(range[1]);if(range[2])b=Math.min(b,Number(range[2]));if(b<a){res.writeHead(416,{'Content-Range':'bytes */'+data.length});res.end();return true;}}
+  res.writeHead(header?206:200,{'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':b-a+1,...(header?{'Content-Range':'bytes '+a+'-'+b+'/'+data.length}:{})});res.end(data.subarray(a,b+1));return true;
+ }
+
  if(req.headers.origin&&req.headers.origin!==origin){json(res,403,{error:'Origem inválida'});return true;}
  if(path==='/homologacao-login'&&req.method==='POST'){
   if(++loginAttempts>12){json(res,429,{error:'Aguarde um minuto'});return true;}
