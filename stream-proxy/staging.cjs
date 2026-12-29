@@ -9,10 +9,13 @@ function validate(b){
  return {enabled:b.enabled,maxMatches:b.maxMatches,showLogos:b.showLogos,leagues:b.leagues};
 }
 function dateKey(d){return new Date(d.getTime()-10800000).toISOString().slice(0,10).replace(/-/g,'')}
-function createStaging({origin,password=process.env.STAGE_PASSWORD,loginUser=process.env.STAGE_LOGIN_USER,loginPassword=process.env.STAGE_LOGIN_PASSWORD,fetcher=fetch,now=()=>new Date(),stateFile=process.env.STAGE_STATE_FILE||'/tmp/lumiaplay-v41-encrypted.json',remote=null}={}){
+function createStaging({origin,password,loginUser,loginPassword,fetcher=fetch,now=()=>new Date(),stateFile=process.env.STAGE_STATE_FILE||'/tmp/lumiaplay-v41-encrypted.json',remote=null}={}){
+ // Explicitly injected credentials isolate automated tests from deployed secrets and databases.
+ const fromEnv=password===undefined;
+ if(fromEnv){password=process.env.STAGE_PASSWORD;loginUser=loginUser??process.env.STAGE_LOGIN_USER;loginPassword=loginPassword??process.env.STAGE_LOGIN_PASSWORD;}
  if(!password||password.length<16)throw Error('STAGE_PASSWORD obrigatório (mínimo 16 caracteres)');
  let initial=defaults;try{const old=JSON.parse(process.env.STAGE_INITIAL_SPORTS||'null');if(old){initial=validate(old);if(initial.leagues.length===24)initial={...initial,leagues:leagues.map(x=>x.id)}}}catch{}
- const store=createStore({password,file:stateFile,remote:remote||remoteAdapter(process.env.STAGE_DB_URL,process.env.STAGE_DB_TOKEN),initial:{sports:initial,devices:{}}});
+ const store=createStore({password,file:stateFile,remote:remote||(fromEnv?remoteAdapter(process.env.STAGE_DB_URL,process.env.STAGE_DB_TOKEN):null),initial:{sports:initial,devices:{}}});
  const cloud=createCloud({store,origin});
  async function sportsConfig(){let s=await store.read();return validate(s.sports||defaults)}
  async function readBody(req,max=2*1024*1024){let chunks=[],n=0;for await(const chunk of req){n+=chunk.length;if(n>max)throw Error('Limite excedido');chunks.push(chunk)}return JSON.parse(Buffer.concat(chunks).toString('utf8'))}
