@@ -7,3 +7,5 @@ Variáveis: STAGE_PASSWORD (mín.16 caracteres, segredo), STAGE_ORIGIN (URL HTTP
 Instalar: cd stream-proxy && npm install --omit=dev; executar na raiz: node stream-proxy/server.cjs.
 Testes: node --test tests/staging-sports.test.cjs tests/jogos-dia.test.cjs tests/vod-regression.test.cjs — 12 aprovados localmente.
 O teste esportivo HTTP usa fixture controlada; ESPN real precisa ser validada no laboratório; não houve teste em Smart TV física.
+
+V40.1: corrigido HTTP 400 da ESPN usando data única YYYYMMDD nos Jogos do Dia; próximos jogos usam o calendário padrão e filtro de 7 dias.
