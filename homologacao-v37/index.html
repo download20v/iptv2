@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LumiaPlay</title>
+  <title>Homologação V37 — LumiaPlay</title>
   <meta name="application-name" content="LumiaPlay">
   <meta name="apple-mobile-web-app-title" content="LumiaPlay">
   <meta name="theme-color" content="#101525">
@@ -912,7 +912,7 @@
       }
       if(!automatic)showToast('Sincronizando listas da nuvem…', 'info');
       try {
-        const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/sync', {
+        const response = await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
           body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey })
@@ -933,7 +933,7 @@
           if (!remote.payload) continue;
           let items;
           if (remote.payload.startsWith('#GALAXSTREAM_SOURCE:')) {
-            const streamed = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/playlists/stream', {
+            const streamed = await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/playlists/stream', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
               body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
@@ -975,7 +975,7 @@
     async function pollCloudRevision(){
       if(cloudPollBusy||cloudSyncBusy||document.hidden||!appState.macAddress||!appState.deviceKey||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;
       cloudPollBusy=true;
-      try{const r=await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
+      try{const r=await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
     }
 
     const playbackImports = new Map();
@@ -1002,6 +1002,8 @@
       if(!videoEl)return null;
       if(!url){onError?.('Renove o acesso à lista para reproduzir.');return null;}
       const pl=getActivePlaylist();
+      if(videoEl.id!=='epg-mini-player'&&['filmes','series'].includes(fullPlaylistQueue[fullPlaylistIndex]?.type))
+        return attachVodPlayback(videoEl,fullPlaylistQueue[fullPlaylistIndex],pl,onReady,onError);
       if(pl?.direct)return attachResolvedStream(videoEl,url,onReady,onError);
       const old=pl?.items?.find(x=>x.url===url);
       const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
@@ -1110,82 +1112,157 @@
       if(!queue.length){finish('Nenhum mecanismo de reprodução disponível neste aparelho');return null;}
       start();return {destroy(){if(disposed)return;disposed=true;cleanup();}};
     }
+    // VOD: independent of the validated live-channel player.
+    function vodError(message,status=0){const e=Error(message);e.status=Number(status)||0;return e;}
+    async function vodJson(url,options={},timeout=25000){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+      try{
+        const r=await fetch(url,{...options,cache:'no-store',signal:controller.signal});
+        const data=await r.json().catch(()=>({}));
+        if(controller.signal.aborted)throw vodError('Tempo excedido ao consultar o servidor.');
+        if(!r.ok)throw vodError((typeof data.error==='string'?data.error:'Falha na consulta')+' (HTTP '+r.status+')',r.status);
+        return data;
+      }catch(e){if(controller.signal.aborted||e.name==='AbortError')throw vodError('Tempo excedido ao consultar o servidor.');throw e;}
+      finally{clearTimeout(timer);}
+    }
+    function vodProxyKey(raw,route='stream'){try{const u=new URL(raw);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com')return '';const m=u.pathname.match(/^\/(stream|series)\/([a-f0-9]{48})\/([a-f0-9]{48})$/);return m&&m[1]===route?m[3]:'';}catch(_){return '';}}
+    function vodMatch(items,old,route='stream'){
+      const list=items.filter(x=>x.type===old.type);
+      const key=vodProxyKey(old.url,route);
+      if(key){const exact=list.filter(x=>vodProxyKey(x.url,route)===key);if(exact.length===1)return exact[0];}
+      const named=list.filter(x=>x.name===old.name&&x.category===old.category);
+      return named.length===1?named[0]:null;
+    }
+    async function refreshVodItems(pl,force=false){
+      if(!pl||pl.direct)throw vodError('Renove a lista autorizada para reproduzir.');
+      const source=temporaryPlaylistSources.get(pl.id)||pl.url;
+      if(!source||typeof source==='string'&&!/^https?:\/\//i.test(source))throw vodError('Renove o acesso da lista no menu Listas.');
+      const key='vod-catalog:'+pl.id;
+      let cached=playbackImports.get(key);
+      if(force||!cached||Date.now()-cached.time>120000){
+        const xc=typeof source==='object'&&source.server;
+        const body=xc?{...source,output:preferredXcOutput()}:{url:source};
+        const promise=vodJson('https://galaxstream-xc-proxy.onrender.com/'+(xc?'xc':'m3u'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},45000).then(d=>{
+          if(!d.playlist)throw vodError('Catálogo atualizado indisponível.');
+          return parseM3UText(d.playlist);
+        });
+        cached={time:Date.now(),promise};playbackImports.set(key,cached);
+        promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
+      }
+      return cached.promise;
+    }
+    async function vodCloudAddress(pl,item,force=false){
+      const key='vod-cloud:'+pl.id;let cached=playbackImports.get(key);
+      if(force||!cached||Date.now()-cached.time>30*60000){
+        const promise=vodJson('https://galaxstream-xc-proxy.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})},45000).then(d=>{
+          if(!/^[a-f0-9]{48}$/.test(d.session||''))throw vodError('Sessão autorizada indisponível.');return d.session;
+        });
+        cached={time:Date.now(),promise};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
+      }
+      const session=await cached.promise;
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(item.url.trim()))),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
+      const hint=streamFormatHint(item.url),format={hls:'m3u8',dash:'mpd',ts:'mpegts',flv:'flv',file:'auto'}[hint]||'auto';
+      return 'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format+'&kind='+item.type;
+    }
+    function attachVodPlayback(video,item,pl,onReady,onError){
+      let stopped=false,engine=null,renewed=false,starting=0;
+      const active=()=>!stopped&&video.isConnected;
+      const fail=e=>{if(active())onError?.(e.message||String(e));};
+      const cloudRaw=pl?.id.startsWith('cloud-')&&!vodProxyKey(item.url)&&/^http:\/\//i.test(item.url);
+      async function address(force){
+        if(pl?.direct)return item.url;
+        if(cloudRaw)return vodCloudAddress(pl,item,force);
+        if(!force)return item.url;
+        if(item._seriesParentId){
+          const parent=pl?.items.find(x=>x.id===item._seriesParentId);
+          if(!parent)throw vodError('Série não encontrada na lista atualizada.');
+          const episodes=await fetchSeriesEpisodes(parent,pl,true);
+          const match=vodMatch(episodes,item);
+          if(!match)throw vodError('Episódio não encontrado na lista atualizada.');
+          item.url=match.url;return match.url;
+        }
+        const match=vodMatch(await refreshVodItems(pl,true),item);
+        if(!match)throw vodError('Conteúdo não encontrado na lista atualizada.');
+        item.url=match.url;return match.url;
+      }
+      async function start(force=false){
+        const token=++starting;const url=await address(force);
+        if(!active()||token!==starting)return;
+        engine=attachLegacyVodStream(video,url,()=>{if(active()&&token===starting)onReady?.();},reason=>{
+          if(!active()||token!==starting)return;
+          if(!renewed&&!pl?.direct&&/HTTP\s*410\b/.test(String(reason))){
+            renewed=true;engine?.destroy();engine=null;start(true).catch(fail);
+          }else fail(vodError(reason));
+        });
+      }
+      start().catch(fail);return {destroy(){stopped=true;starting++;engine?.destroy();}};
+    }
     function attachResolvedStream(videoEl,url,onReady,onError){
       const live=videoEl&&(videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais');
       return live?attachLiveStream(videoEl,url,onReady,onError):attachLegacyVodStream(videoEl,url,onReady,onError);
     }
-    function attachLegacyVodStream(videoEl, url, onReady, onError) {
-      if (!videoEl || !url) return null;
-      // Xtream M3U Plus streams can use a plain HTTP origin.
-      let source;
-      try { source = new URL(url.trim()); } catch (_) { if(onError)onError('URL de transmissão inválida'); return null; }
-      const insecure = location.protocol === 'https:' && source.protocol === 'http:';
-      if(insecure){if(onError)onError('Esta lista precisa ser reimportada pelo servidor HTTPS. Use a URL original ou a Conta XC.');return null;}
-      url=source.href;
-      const live=videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais';
-      const mode=live?tvPrefs.livePlayer:tvPrefs.vodPlayer;
-      const compatibility=live&&mode==='ffmpeg';
-      if(live&&isAuthorizedProxyMedia(source))videoEl._authorizedMediaUrl=source.href;
-      if(compatibility){if(!isAuthorizedProxyMedia(source)){onError?.('FFmpeg: use uma lista autorizada pelo proxy.');return null;}source.searchParams.set('compat','1');source.searchParams.set('format','mpegts');url=source.href;}
-      const profile=liveBufferProfile(live?tvPrefs.liveBuffer:'fast');
-      const hint=streamFormatHint(url),hintFlv=hint==='flv';
-      const supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',nativeHls:!!videoEl.canPlayType('application/vnd.apple.mpegurl')};
-      let order=compatibility?(supported.ts?['ts']:[]):streamEngineOrder(hint,mode,live?tvPrefs.streamFormat:'auto',supported);let activeFlv=hintFlv;
-      if(live&&mode!=='native'&&hint!=='file'&&hint!=='dash'&&!supported.nativeHls)order=[...order.filter(x=>x!=='native'),...order.filter(x=>x==='native')];
-      let engine=null, timer=null, watchdog=null, generation=0, stopped=false, index=0, round=0, ready=false, lastTime=-1, stalled=0, recovery=0;
-      let reason='Sem resposta da transmissão';let disposed=false,diagnosing=false,bufferTimer=null,bufferStartedAt=0,bufferReleased=false,engineKind='',engineFailure='',formatAdjusted=false;
-      let playPending=false,awaitingGesture=false;
-      const play=()=>{if(stopped||playPending||awaitingGesture||!videoEl.paused)return;if(live&&profile.seconds&&!bufferReleased){const seconds=liveBufferedSeconds(videoEl.buffered,videoEl.currentTime);const waited=Date.now()-bufferStartedAt;if(seconds<profile.seconds&&!(waited>=10000&&videoEl.readyState>=3)){if(videoEl._audioStatus)videoEl._audioStatus.textContent=tr('Carregando buffer')+' '+Math.floor(seconds)+'/'+profile.seconds+' s';return;}bufferReleased=true;}const attempt=generation;try{const p=videoEl.play();if(p&&p.then){playPending=true;p.then(()=>{if(attempt===generation)playPending=false;},e=>{if(attempt!==generation||stopped)return;playPending=false;if(e.name==='NotAllowedError'){if(live){if(!videoEl.muted){videoEl._autoMuted=true;videoEl.muted=true;play();return;}awaitingGesture=true;clearTimeout(timer);videoEl.dispatchEvent(new Event('galax-audio-blocked'));}else{videoEl.muted=true;try{const retry=videoEl.play();if(retry&&retry.catch)retry.catch(()=>{});}catch(_){}}}});}}catch(_){}};
-      const clean=()=>{
-        generation++; clearTimeout(timer); clearInterval(watchdog);clearInterval(bufferTimer);
-        videoEl.removeEventListener('playing',playing); videoEl.removeEventListener('loadeddata',loaded); videoEl.removeEventListener('error',failed);
-        if(engine){try{engine.destroy();}catch(_){} engine=null;}
-        try{videoEl.pause();videoEl.removeAttribute('src');videoEl.load();}catch(_){}
-      };
-      function playing(){if(stopped)return;bufferReleased=true;awaitingGesture=false;clearInterval(bufferTimer);clearTimeout(timer);if(!ready){ready=true;if(onReady)onReady();}}
-      function loaded(){if(!stopped)play();}
-      function failed(){const code=videoEl.error?.code;reason=code===4?'Formato ou codec não suportado pelo navegador':code===3?'Falha na decodificação do vídeo':'Erro de mídia '+(code||'desconhecido');if(engineKind!=='native'||!engineFailure)engineFailure=reason;advance();}
-      function stopForStatus(status){if(![401,403,410,429].includes(Number(status)))return false;stopped=true;clean();if(onError)onError(Number(status)===410?'Sessão expirada (HTTP 410)':'Fornecedor retornou HTTP '+status);return true;}
-      function advance(){
-        if(stopped||diagnosing)return;
-        clean();
-        if(!videoEl.isConnected){stopped=true;return;}
-        if(index>=order.length){if(compatibility||!live || round++>=1){stopped=true;if(live){diagnosing=true;liveProxyDiagnosis(url,engineFailure||reason).then(detail=>{if(!disposed&&videoEl.isConnected&&onError)onError(detail);});}else if(onError)onError(reason);return;}index=0;}
-        const token=generation;
-        if(live&&!compatibility&&mode!=='native'&&!formatAdjusted&&index>0){formatAdjusted=true;liveProxyObservedFormat(url).then(actual=>{if(stopped||token!==generation)return;if(actual==='flv')activeFlv=true;else if(actual==='mpegts')activeFlv=false;const kind=actual==='m3u8'?'hls':actual==='mpegts'||actual==='flv'?'ts':actual==='mpd'?'dash':actual==='mp4'||actual==='mkv'?'native':null;if(kind&&(kind==='native'||supported[kind])&&kind!==engineKind){const remaining=order.slice(index).filter(x=>x!==kind);order=[...order.slice(0,index),kind,...remaining];}timer=setTimeout(()=>{if(!stopped&&token===generation)start();},350);});return;}
-        timer=setTimeout(()=>{if(!stopped&&token===generation)start();},round?1200:100);
+    function attachLegacyVodStream(video,raw,onReady,onError){
+      if(!video||!raw)return null;
+      let url;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.hash||(location.protocol==='https:'&&u.protocol==='http:'))throw Error();url=u.href;}catch(_){onError?.('URL de reprodução inválida ou HTTP sem proxy HTTPS.');return null;}
+      const hint=streamFormatHint(url),supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined'};
+      const plan=kind=>tvPrefs.vodPlayer==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls']:['hls','native']):kind==='ts'||kind==='flv'?['ts','native']:kind==='dash'?['dash','native']:['native'];
+      let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
+      const prompt=document.getElementById('full-start-audio');
+      function listen(name,fn){events.push([name,fn]);video.addEventListener(name,fn);}
+      function clean(){epoch++;clearTimeout(timer);for(const [name,fn] of events)video.removeEventListener(name,fn);events=[];if(engine){try{engine.destroy();}catch(_){}engine=null;}try{video.pause();video.removeAttribute('src');video.load();}catch(_){}prompt?.classList.add('hidden');}
+      function finish(reason){if(disposed||finished)return;finished=true;clean();onError?.(reason);}
+      function revealGesture(){gesture=true;clearTimeout(timer);if(prompt){prompt.textContent='▶ Toque para reproduzir';prompt.classList.remove('hidden');}document.getElementById('player-loading')?.classList.add('hidden');}
+      function play(){
+        if(disposed||finished||waiting||pending||gesture||!video.paused)return;
+        const token=epoch;pending=true;
+        const rejected=e=>{if(token!==epoch||disposed||finished)return;pending=false;
+          if(e?.name==='NotAllowedError'){if(!video.muted){video._autoMuted=true;video.muted=true;play();}else revealGesture();}
+          else if(e?.name!=='AbortError')fail(e?.name==='NotSupportedError'?'Formato ou codec não suportado pelo navegador':'Falha ao iniciar reprodução');};
+        try{Promise.resolve(video.play()).then(()=>{if(token===epoch)pending=false;},rejected);}catch(e){rejected(e);}
+      }
+      async function fail(reason,status=0){
+        if(disposed||finished||waiting)return;waiting=true;clean();const token=epoch;
+        const access=[401,403,404,410,429,512];
+        if(access.includes(Number(status))){waiting=false;finish(Number(status)===410?'Sessão expirada (HTTP 410)':'Fornecedor retornou HTTP '+status);return;}
+        // Native media errors do not expose HTTP status. Query only the existing authorized capability.
+        const info=await liveSessionInfo(url);if(disposed||finished||epoch!==token)return;
+        const recent=info?.failure&&Date.now()-info.failure.at<120000?info.failure:null;
+        const code=Number(info?.status||recent?.status);
+        if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':('Fornecedor retornou HTTP '+code));return;}
+        if(recent?.message&&/não vídeo|documento/i.test(recent.message)){waiting=false;finish(recent.message);return;}
+        const detected=info?.media?.format;
+        const actual={m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file'}[detected];
+        if(actual){actualHint=actual;queue=[...new Set([...plan(actual),...queue])].filter(k=>!attempted.has(k)&&(k==='native'||supported[k]));}
+        if(hint==='auto'&&!actual&&!queue.length&&tvPrefs.vodPlayer!=='native')queue=['hls','ts','dash'].filter(k=>supported[k]&&!attempted.has(k));
+        waiting=false;if(!queue.length){finish(recent?.message||reason);return;}start();
       }
       function start(){
-        if(stopped)return;
-        if(!videoEl.isConnected){stopped=true;return;}
-        const kind=order[index++], token=++generation;engineKind=kind;if(live&&videoEl._audioStatus)videoEl._audioStatus.textContent='Conectando '+({hls:'HLS',ts:'MPEG-TS',dash:'DASH',native:'HTML5'}[kind]||'transmissão')+'…';
-        ready=false;lastTime=-1;stalled=0;recovery=0;playPending=false;awaitingGesture=false;bufferReleased=!live||!profile.seconds;bufferStartedAt=Date.now();
-        const valid=()=>!stopped&&generation===token;
-        videoEl.addEventListener('playing',playing);videoEl.addEventListener('loadeddata',loaded);videoEl.addEventListener('error',failed);
-        timer=setTimeout(()=>{if(valid()&&!ready){reason=live?'Tempo excedido ao carregar a transmissão ao vivo':reason;advance();}},compatibility?45000:live?profile.timeout:18000);
-        if(live&&profile.seconds){videoEl.preload='auto';bufferTimer=setInterval(()=>{if(valid()&&!ready)play();},400);}
-        if(live)watchdog=setInterval(()=>{if(!valid()||!ready||videoEl.paused)return;const t=videoEl.currentTime;if(Math.abs(t-lastTime)<0.05)stalled++;else stalled=0;lastTime=t;if(stalled>=4)advance();},4000);
+        if(disposed||finished||!video.isConnected)return;
+        kind=queue.shift();if(!kind){finish('Formato ou codec não suportado pelo navegador');return;}
+        attempted.add(kind);const token=++epoch;ready=false;pending=false;gesture=false;video.preload='auto';
+        const valid=()=>!disposed&&!finished&&token===epoch;
+        listen('loadeddata',()=>{if(valid())play();});
+        listen('canplay',()=>{if(valid())play();});
+        listen('playing',()=>{if(!valid())return;gesture=false;clearTimeout(timer);if(prompt){if(video._autoMuted&&video.muted){prompt.textContent='🔊 Ativar som';prompt.classList.remove('hidden');}else prompt.classList.add('hidden');}if(!ready){ready=true;onReady?.();}});
+        listen('error',()=>{if(valid())fail(video.error?.code===3?'Falha na decodificação do vídeo':video.error?.code===4?'Formato ou codec não suportado pelo navegador':'Erro de mídia');});
+        timer=setTimeout(()=>{if(valid()&&!ready)fail('Tempo excedido ao carregar o vídeo');},20000);
         try{
-          if(kind==='dash'){
-            const p=dashjs.MediaPlayer().create(); engine={destroy:()=>p.reset()};
-            p.on(dashjs.MediaPlayer.events.ERROR,e=>{if(valid()){if(stopForStatus(e?.error?.data?.response?.status||e?.error?.data?.status))return;reason='DASH: erro de reprodução';advance();}});
-            p.initialize(videoEl,url,!live||!profile.seconds);
-          }else if(kind==='hls'){
-            const p=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:live?profile.max:25,maxMaxBufferLength:live?profile.max*2:60,backBufferLength:live?15:15,manifestLoadingMaxRetry:2,fragLoadingMaxRetry:3,...(live&&profile.seconds?{liveSyncDurationCount:4,liveMaxLatencyDurationCount:10}:{})});
-            engine=p;
+          if(kind==='hls'){
+            const p=new Hls({enableWorker:false,maxBufferLength:25,maxMaxBufferLength:60,backBufferLength:15,manifestLoadingMaxRetry:0,fragLoadingMaxRetry:1});engine=p;
             p.on(Hls.Events.MEDIA_ATTACHED,()=>{if(valid())p.loadSource(url);});
             p.on(Hls.Events.MANIFEST_PARSED,()=>{if(valid())play();});
-            p.on(Hls.Events.ERROR,(_,d)=>{if(!valid())return;if(stopForStatus(d.response?.code||d.networkDetails?.status))return;if(!d.fatal)return;reason='HLS: '+(d.details||d.type||'erro');engineFailure=reason;if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recovery++<1){try{p.recoverMediaError();return;}catch(_){}}advance();});
-            p.attachMedia(videoEl);
+            p.on(Hls.Events.ERROR,(_,d)=>{if(valid()&&d.fatal)fail('HLS: '+(d.details||'erro'),d.response?.code||d.networkDetails?.status);});p.attachMedia(video);
           }else if(kind==='ts'){
-            const p=mpegts.createPlayer({type:activeFlv?'flv':'mpegts',url,isLive:live},{enableStashBuffer:true,stashInitialSize:live?profile.stash:384,liveBufferLatencyChasing:live&&!profile.seconds,autoCleanupSourceBuffer:true,autoCleanupMaxBackwardDuration:45,autoCleanupMinBackwardDuration:15});
-            engine=p;p.on(mpegts.Events.ERROR,(type,detail,info)=>{if(valid()){if(stopForStatus(info?.code||info?.status))return;if(compatibility){reason='FFmpeg: '+String(detail||type||'erro');engineFailure=reason;}else reason='MPEG-TS: '+String(detail||type||'erro');engineFailure=reason;advance();}});p.attachMediaElement(videoEl);p.load();play();
-          }else{videoEl.src=url;videoEl.load();play();}
-        }catch(_){if(valid())advance();}
+            const p=mpegts.createPlayer({type:actualHint==='flv'?'flv':'mpegts',url,isLive:false},{enableWorker:false,enableStashBuffer:true,stashInitialSize:384});engine=p;
+            p.on(mpegts.Events.ERROR,(_,detail,info)=>{if(valid())fail('MPEG-TS: '+String(detail||'erro'),info?.status||info?.code);});p.attachMediaElement(video);p.load();
+          }else if(kind==='dash'){
+            const p=dashjs.MediaPlayer().create();engine={destroy:()=>p.reset()};
+            p.on(dashjs.MediaPlayer.events.ERROR,e=>{if(valid())fail('DASH: erro de reprodução',e?.error?.data?.response?.status);});p.initialize(video,url,false);
+          }else{video.src=url;video.load();play();}
+        }catch(_){if(valid())fail('Mecanismo de reprodução indisponível');}
       }
-      if(!order.length){if(onError)onError('Formato não suportado por este aparelho');return null;}
-      start();
-      return {destroy(){disposed=true;if(!stopped){stopped=true;clean();}}};
+      if(!queue.length){onError?.('Formato ou codec não suportado pelo navegador');return null;}
+      start();return {destroy(){if(!disposed){disposed=true;clean();}}};
     }
 
     // =========================================================================
@@ -1776,9 +1853,36 @@
     }
 
     const seriesCache=new Map();
-    function isSeriesCatalog(item){return item?.type==='series'&&/^https:\/\/galaxstream-xc-proxy\.onrender\.com\/series\/[a-f0-9]{48}\/[a-f0-9]{48}\?kind=series&catalog=1$/.test(item.url||'');}
+    function isSeriesCatalog(item){try{const u=new URL(item?.url);return item?.type==='series'&&!!vodProxyKey(u.href,'series')&&u.searchParams.get('catalog')==='1';}catch(_){return false;}}
     async function selectVodTitle(index,type){const item=window._vodList[index];if(!item)return;selectedVodItem=item;selectedSeason=1;renderVodGridScreen(document.getElementById('app-main'),type);setFocusedElement(document.querySelector('#vod-details [data-default-focus]:not(:disabled), #vod-details button:not(:disabled)'));if(isSeriesCatalog(item))await loadSeriesCatalog(item,type);}
-    async function loadSeriesCatalog(item,type){if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading)return;seriesCache.set(item.id,{loading:true});if(selectedVodItem===item)renderVodGridScreen(document.getElementById('app-main'),type);try{let response=await fetch(item.url);if(response.status===401){const pl=getActivePlaylist(),source=temporaryPlaylistSources.get(pl?.id);if(!source)throw Error('Renove o acesso da lista no menu Listas.');const items=await importPlaybackSource(source);const match=items.find(x=>isSeriesCatalog(x)&&x.name===item.name&&x.category===item.category);if(!match)throw Error('Série indisponível na lista atualizada.');item.url=match.url;response=await fetch(item.url);}const data=await response.json();if(!response.ok||!data.playlist)throw Error(data.error||'Episódios indisponíveis');const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series');if(!episodes.length)throw Error('Nenhum episódio disponível');seriesCache.set(item.id,{episodes});}catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}if(selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type)renderVodGridScreen(document.getElementById('app-main'),type);}
+    async function fetchSeriesEpisodes(item,pl,force=false){
+      if(!isSeriesCatalog(item))throw vodError('Catálogo de série inválido.');
+      async function renew(){
+        const updated=vodMatch(await refreshVodItems(pl,true),item,'series');
+        if(!updated||!isSeriesCatalog(updated))throw vodError('Série indisponível na lista atualizada.');
+        item.url=updated.url;
+      }
+      if(force)await renew();
+      let data;
+      try{data=await vodJson(item.url,{},25000);}
+      catch(e){
+        if(force||!(e.status===410||e.status===401&&/sessão expirada/i.test(e.message)))throw e;
+        await renew();data=await vodJson(item.url,{},25000);
+      }
+      const episodes=parseM3UText(data.playlist).filter(x=>x.type==='series'&&!isSeriesCatalog(x));
+      if(!episodes.length)throw vodError('Nenhum episódio disponível para esta série.');
+      for(const ep of episodes)ep._seriesParentId=item.id;
+      return episodes;
+    }
+    async function loadSeriesCatalog(item,type){
+      if(!isSeriesCatalog(item)||seriesCache.get(item.id)?.loading||seriesCache.get(item.id)?.episodes?.length)return;
+      const pl=getActivePlaylist();seriesCache.set(item.id,{loading:true});
+      const visible=()=>selectedVodItem===item&&currentScreen==='catalog'&&catalogType===type&&getActivePlaylist()?.id===pl?.id;
+      if(visible())renderVodGridScreen(document.getElementById('app-main'),type);
+      try{const episodes=await fetchSeriesEpisodes(item,pl);seriesCache.set(item.id,{episodes});}
+      catch(e){seriesCache.set(item.id,{error:e.message||'Falha ao carregar episódios'});}
+      if(visible()){renderVodGridScreen(document.getElementById('app-main'),type);setFocusedElement(document.querySelector('#vod-details [data-default-focus]:not(:disabled), #vod-details button:not(:disabled)'));}
+    }
     function episodeNumbers(ep){
       const name=String(ep.name||'');
       const m=name.match(/\bS\s*(\d+)\s*[-_. ]*E\s*(\d+)\b|\b(\d+)\s*x\s*(\d+)\b|(?:Temporada|Season)\s*(\d+)\s*[-: ]*(?:Epis[oó]dio|Episode|Ep\.?)\s*(\d+)/i);
@@ -1819,7 +1923,7 @@
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       ${episodes.map((ep,i)=>seasonOf(ep)!==selectedSeason?'':`<button class="tv-focusable p-3 rounded bg-white/10 text-left" onclick="openFullscreenPlayer(seriesEpisodes(selectedVodItem),${i})">▶ ${sportsEscape(ep.name)}</button>`).join('')}
-                      ${isSeriesCatalog(item)&&!episodes.length?`<div class="text-xs text-white/80">${state?.loading?'Carregando episódios…':sportsEscape(state?.error||'Episódios ainda não carregados')} ${state?.loading?'':`<button class="tv-focusable p-2 bg-white/10" onclick="loadSeriesCatalog(selectedVodItem,'${type}')">Tentar novamente</button>`}</div>`:''}
+                      ${isSeriesCatalog(item)&&!episodes.length?`<div class="text-xs text-white/80">${state?.loading?'Carregando temporadas e episódios…':sportsEscape(state?.error||'Episódios ainda não carregados')} ${state?.loading?'':`<button class="tv-focusable p-2 bg-white/10" onclick="loadSeriesCatalog(selectedVodItem,'${type}')">Tentar novamente</button>`}</div>`:''}
                     </div>
                   </div>
                 ` : ''}
@@ -1829,7 +1933,7 @@
                 <button
                   ${isSeries&&!episodes.length?'disabled aria-disabled="true"':''} onclick="selectedVodItem.continueWatching = true; openFullscreenPlayer(selectedVodItem.type === 'series' ? seriesEpisodes(selectedVodItem) : [selectedVodItem], selectedVodItem.type === 'series' ? Math.max(0,seriesEpisodes(selectedVodItem).findIndex(ep=>episodeNumbers(ep).season===selectedSeason)) : 0)"
                   data-default-focus="true" class="tv-focusable px-6 py-3 rounded-2xl bg-white text-slate-950 font-black text-sm cursor-pointer shadow-lg">
-                  ▶ Assistir Agora
+                  ${isSeries&&!episodes.length?'Aguardando episódios':'▶ Assistir Agora'}
                 </button>
                 <button
                   onclick="selectedVodItem.favorite = !selectedVodItem.favorite; persistImportedLists(); showToast(selectedVodItem.favorite ? 'Adicionado aos Favoritos!' : 'Removido dos Favoritos.'); renderVodGridScreen(document.getElementById('app-main'), '${type}')"
@@ -1999,7 +2103,7 @@
               <p class="text-sm text-sky-100/90">Escaneie o QR Code com a câmera do celular para conectar esta TV automaticamente.</p>
               <div>
                 <p class="pairing-method mb-1">OU ACESSE PELO NAVEGADOR</p>
-                <a class="tv-focusable pairing-link" href="https://lumiaplay-portal.onrender.com/" target="_blank" rel="noopener noreferrer">https://lumiaplay-portal.onrender.com/</a>
+                <a class="tv-focusable pairing-link" href="https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled/" target="_blank" rel="noopener noreferrer">https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled/</a>
               </div>
               <p class="text-xs md:text-sm text-white/80">Informe o endereço MAC e a chave do dispositivo exibidos no aplicativo.</p>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
@@ -2049,7 +2153,7 @@
       status.className = 'text-xs font-bold text-amber-300';
       qrBox.textContent = 'Gerando QR…';
       try {
-        const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/pairing/create', {
+        const response = await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/pairing/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
           body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'LumiaPlay Smart TV' })
@@ -2065,7 +2169,7 @@
         }
         qrBox.textContent = '';
         let pairingUrl = data.pairing_url;
-        try { const u = new URL(pairingUrl); if (['https://galaxstream-portal.onrender.com','https://lumiaplay-portal.onrender.com'].includes(u.origin) && /^[a-f0-9]{32,}$/i.test(appState.deviceKey)) { const fragment = new URLSearchParams(u.hash.slice(1)); fragment.set('key_hint', appState.deviceKey.slice(-4)); u.hash = fragment.toString(); pairingUrl = u.toString(); } } catch (_) { /* Keep the existing server-provided QR URL. */ }
+        try { const u = new URL(pairingUrl); if (['https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled','https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled'].includes(u.origin) && /^[a-f0-9]{32,}$/i.test(appState.deviceKey)) { const fragment = new URLSearchParams(u.hash.slice(1)); fragment.set('key_hint', appState.deviceKey.slice(-4)); u.hash = fragment.toString(); pairingUrl = u.toString(); } } catch (_) { /* Keep the existing server-provided QR URL. */ }
         new QRCode(qrBox, { text: pairingUrl, width: 320, height: 320, colorDark: '#080b18', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
         const qrImage = qrBox.querySelector('img');
         if (qrImage) { qrImage.alt = 'QR Code temporário para vincular esta Smart TV'; qrImage.style.width = '100%'; qrImage.style.height = '100%'; qrImage.style.display = 'block'; }
@@ -2643,6 +2747,7 @@
       if(video._audioBlocked)video.removeEventListener('galax-audio-blocked',video._audioBlocked);
       video.onplaying=null;const audioPrompt=document.getElementById('full-start-audio');if(audioPrompt){audioPrompt.classList.add('hidden');audioPrompt.textContent='▶ '+tr('Reproduzir com som');}
       const muteButton=document.getElementById('btn-full-mute');if(muteButton)muteButton.textContent='🔊 Áudio';
+      if(item.type!=='canais'){video._autoMuted=false;video._audioPrompt=audioPrompt;video._audioStatus=null;video.onvolumechange=()=>{if(!video.muted)audioPrompt?.classList.add('hidden');};}
       if(item.type==='canais'){bindLiveAudioPrompt(video,'full-start-audio',null);const readyPlaying=video.onplaying;let saved=false;video.onplaying=()=>{readyPlaying();if(!saved){saved=true;recordPlayback(item,video);}};video.onvolumechange=()=>{if(muteButton)muteButton.textContent=video.muted?'🔇 Mudo':'🔊 Áudio';};}
       video.ontimeupdate=null;
       let lastSaved=0, resumed=false;
@@ -2998,7 +3103,7 @@
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
       // Register the displayed 10-character portal identifier using the existing private device credential.
       if(appState.macAddress&&appState.deviceKey){
-        fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
+        fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
       }
       pollCloudRevision();setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
