@@ -13,11 +13,11 @@ function createStaging({origin,password=process.env.STAGE_PASSWORD,fetcher=fetch
  let config=defaults;try{config=validate(JSON.parse(fs.readFileSync(stateFile,'utf8')))}catch{}
  const cache=new Map(), pending=new Map();let active=0;const queue=[];
  async function bounded(fn){if(active>=4)await new Promise(r=>queue.push(r));else active++;try{return await fn()}finally{if(queue.length)queue.shift()();else active--}}
- async function feed(id,dates){
-  const key=id+':'+dates,c=cache.get(key);if(c&&Date.now()-c.at<120000)return c.events;
+ async function feed(id,dates,mode){
+  const key=id+':'+dates+':'+mode,c=cache.get(key);if(c&&Date.now()-c.at<120000)return c.events;
   if(pending.has(key))return pending.get(key);
   const job=bounded(async()=>{for(const host of ['site.api.espn.com','site.api.espn.com.br']){try{
-    const r=await fetcher('https://'+host+'/apis/site/v2/sports/soccer/'+id+'/scoreboard?dates='+dates+'&limit=100',{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'application/json','User-Agent':'LumiaPlay/40'}});
+    const r=await fetcher('https://'+host+'/apis/site/v2/sports/soccer/'+id+'/scoreboard?'+(mode==='upcoming'?'':'dates='+dates.slice(0,8)+'&')+'limit=100',{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'application/json','User-Agent':'LumiaPlay/40'}});
     if(!r.ok)continue;const d=await r.json();if(!Array.isArray(d.events))continue;
     const events=d.events.filter(e=>e&&typeof e.id==='string'&&!Number.isNaN(Date.parse(e.date))).slice(0,100);
     if(cache.size>=120)cache.delete(cache.keys().next().value);cache.set(key,{at:Date.now(),events});return events;
@@ -31,7 +31,7 @@ function createStaging({origin,password=process.env.STAGE_PASSWORD,fetcher=fetch
  return async function handler(req,res){
   try{
    const url=new URL(req.url,origin),p=url.pathname;
-   if(p==='/health')return json(res,200,{ok:true,version:'V40',environment:'homologacao',cloud:'isolated'});
+   if(p==='/health')return json(res,200,{ok:true,version:'V40.1',environment:'homologacao',cloud:'isolated'});
    if(!same(req.headers.authorization,auth)){res.writeHead(401,{'WWW-Authenticate':'Basic realm="LumiaPlay homologacao"','Cache-Control':'no-store'});res.end('Acesso reservado aos proprietarios');return true}
    if(p.startsWith('/isolated-cloud')||p==='/cloud')return json(res,403,{error:'Nuvem de produção isolada'});
    if(p==='/'&&req.method==='GET')return html(res,path.join(__dirname,'../index.html'));
@@ -46,7 +46,7 @@ function createStaging({origin,password=process.env.STAGE_PASSWORD,fetcher=fetch
    if(p==='/sports/today'&&req.method==='GET'){
     const mode=url.searchParams.get('mode')==='upcoming'?'upcoming':'football';const start=now(),end=new Date(start.getTime()+(mode==='upcoming'?6:0)*86400000),dates=dateKey(start)+'-'+dateKey(end);
     if(!config.enabled||!config.leagues.length)return json(res,200,{matches:[],failed:0,queried:0,dates});
-    const selected=leagues.filter(l=>config.leagues.includes(l.id)), results=await Promise.allSettled(selected.map(async l=>(await feed(l.id,dates)).map(event=>({league:l.name,event}))));
+    const selected=leagues.filter(l=>config.leagues.includes(l.id)), results=await Promise.allSettled(selected.map(async l=>(await feed(l.id,dates,mode)).filter(event=>{const key=dateKey(new Date(event.date));return key>=dates.slice(0,8)&&key<=dates.slice(9)}).map(event=>({league:l.name,event}))));
     const failed=results.filter(x=>x.status==='rejected').length;
     if(failed===results.length)return json(res,502,{error:'Calendário indisponível',failed,queried:selected.length,dates});
     const unique=new Map();for(const r of results)if(r.status==='fulfilled')for(const m of r.value)unique.set(m.event.id,m);
