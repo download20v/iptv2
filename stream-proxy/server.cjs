@@ -32,7 +32,7 @@ function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/
 function streamKind(raw){try{const p=new URL(raw).pathname;if(/\/(series|serie|tvshows?)\//i.test(p))return '&kind=series';if(/\/(movie|movies|filmes?|vod)\//i.test(p))return '&kind=filmes';if(/\/live\//i.test(p))return '&kind=canais';}catch(_){}return '';}
 function xcBase(raw){const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('URL inválida');u.search='';u.hash='';u.pathname=u.pathname.replace(/\/(get|player_api|xmltv)\.php$/i,'').replace(/\/+$/,'')+'/';return u;}
 function xcEndpoint(base,credentials,action,extra={}){const u=new URL('player_api.php',base);u.search=new URLSearchParams({username:credentials.user,password:credentials.pass,...(action?{action}:{}),...extra});return u;}
-async function xcJson(u){const x=await follow(u.href,undefined,undefined,'application/json');if(x.res.statusCode!==200){const status=x.res.statusCode;x.res.destroy();throw Error('Fornecedor retornou HTTP '+status);}return JSON.parse(await read(x.res,20*1024*1024));}
+async function xcJson(u,signal){const x=await follow(u.href,undefined,signal,'application/json');if(x.res.statusCode!==200){const status=x.res.statusCode;x.res.destroy();throw Error('Fornecedor retornou HTTP '+status);}return JSON.parse(await read(x.res,20*1024*1024));}
 function xcStream(base,b,kind,id,ext){if(!/^\d+$/.test(String(id)))return null;const extension=String(ext||'').toLowerCase();if(!/^[a-z0-9]{1,8}$/.test(extension))return null;return new URL(kind+'/'+encodeURIComponent(b.user)+'/'+encodeURIComponent(b.pass)+'/'+id+'.'+extension,base).href;}
 function formatHint(raw){const u=new URL(raw),p=u.pathname.toLowerCase(),f=(u.searchParams.get('format')||u.searchParams.get('output')||'').toLowerCase();if(/\.m3u8?$/.test(p)||['hls','m3u8'].includes(f))return 'm3u8';if(/\.mpd$/.test(p)||f==='mpd')return 'mpd';if(/\.flv$/.test(p)||f==='flv')return 'flv';if(/\.(mp4|m4v|mkv|webm|mov|avi|mp3|aac|m4a|ogg|ogv)$/.test(p))return p.split('.').pop();if(/\.ts$/.test(p)||['ts','mpegts'].includes(f)||/\/live\/[^/]+\/[^/]+\/\d+$/.test(p))return 'mpegts';return 'auto';}
 function requestedOutputs(u){const f=u.searchParams.get('output');return /\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(f)?[...new Set([f,'m3u8','hls','ts','mpegts'])]:[null];}
@@ -112,11 +112,40 @@ if((path==='/xc'||path==='/m3u')&&req.method==='POST'){if(req.headers.origin!==o
 const seriesMatch=path.match(/^\/series\/([a-f0-9]{48})\/([a-f0-9]{48})$/);
 if(seriesMatch&&req.method==='GET'){
  if(req.headers.origin!==origin)return json(res,403,{error:'Origem inválida'});
- const s=sessions.get(seriesMatch[1]),entry=s?.series?.get(seriesMatch[2]);if(!entry||s.exp<Date.now())return json(res,401,{error:'Sessão expirada. Renove a lista IPTV.'});
+ const s=sessions.get(seriesMatch[1]),entry=s?.series?.get(seriesMatch[2]);
+ if(!s||s.exp<Date.now())return json(res,410,{error:'Sessão expirada. Renove a lista IPTV.'});
+ if(!entry)return json(res,404,{error:'Série não encontrada no catálogo autorizado.'});
  const ip=req.socket.remoteAddress,n=(limits.get(ip)||0)+1;limits.set(ip,n);if(n>20)return json(res,429,{error:'Limite temporário'});
- const base=new URL(s.xc.base),data=await xcJson(xcEndpoint(base,s.xc,'get_series_info',{series_id:entry.id}));const lines=['#EXTM3U'];let count=0;
- for(const [season,episodes] of Object.entries(data?.episodes||{})){if(!Array.isArray(episodes))continue;for(const episode of episodes){if(count>=1000)break;const url=xcStream(base,s.xc,'series',episode.id,episode.container_extension||'mp4');if(!url)continue;const title=String(entry.name||'Série')+' S'+String(episode.season||season).padStart(2,'0')+'E'+String(episode.episode_num||count+1).padStart(2,'0');lines.push(...m3uEntry(title,entry.group,episode.info?.movie_image||entry.logo,'',proxied(s,url)));count++;}}
- if(!count)return json(res,422,{error:'Nenhum episódio disponível'});s.exp=Date.now()+12*3600000;return json(res,200,{playlist:lines.join('\n')});
+ stage='series-catalog-request';
+ const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),20000),cancel=()=>controller.abort();
+ res.once('close',cancel);
+ try{
+   const base=new URL(s.xc.base),data=await xcJson(xcEndpoint(base,s.xc,'get_series_info',{series_id:entry.id}),controller.signal);
+   const lines=['#EXTM3U'],seen=new Set();let count=0;
+   const positive=(v,fallback)=>{const x=Number(v);return Number.isInteger(x)&&x>0?x:fallback;};
+   // XC providers return seasons as arrays or objects keyed by season/episode.
+   const groups=Array.isArray(data?.episodes)&&data.episodes.every(e=>e&&typeof e==='object'&&('id' in e||'episode_id' in e))?[['',data.episodes]]:Object.entries(data?.episodes||{});
+   for(const [season,group] of groups){
+     const episodes=Array.isArray(group)?group:Object.values(group&&typeof group==='object'?group:{});
+     for(const episode of episodes){
+       if(count>=1000)break;if(!episode||typeof episode!=='object')continue;
+       const id=String(episode.id??episode.episode_id??'');if(seen.has(id))continue;
+       const url=xcStream(base,s.xc,'series',id,episode.container_extension||'mp4');if(!url)continue;
+       const seasonNum=positive(episode.season,positive(episode.season_number,positive(season,0)));
+       const episodeNum=positive(episode.episode_num,positive(episode.episode_number,0));
+       const title=String(entry.name||'Série')+(seasonNum&&episodeNum?' S'+String(seasonNum).padStart(2,'0')+'E'+String(episodeNum).padStart(2,'0'):' — '+String(episode.title||'Episódio '+(count+1)));
+       lines.push(...m3uEntry(title,entry.group,episode.info?.movie_image||entry.logo,'',proxied(s,url)));seen.add(id);count++;
+     }
+   }
+   if(!count)return json(res,422,{error:'Nenhum episódio disponível'});
+   s.exp=Date.now()+12*3600000;return json(res,200,{playlist:lines.join('\n')});
+ }catch(e){
+   if(res.destroyed)return;
+   if(controller.signal.aborted)return json(res,504,{error:'Tempo excedido ao consultar episódios do fornecedor.'});
+   const match=/^Fornecedor retornou HTTP (\d{3})$/.exec(e.message);
+   if(match){const status=Number(match[1]);if(status>=400&&status<=599)return json(res,status,{error:'Fornecedor retornou HTTP '+status});}
+   throw e;
+ }finally{clearTimeout(deadline);res.removeListener('close',cancel);}
 }
 
 const diag=path.match(/^\/stream-status\/([a-f0-9]{48})\/([a-f0-9]{48})$/);if(diag&&req.method==='GET'){if(req.headers.origin!==origin)return json(res,403,{error:'Origem inválida'});const s=sessions.get(diag[1]);if(!s||s.exp<Date.now())return json(res,410,{error:'Sessão expirada. Renove a lista.'});if(!s.links.has(diag[2]))return json(res,404,{error:'Transmissão não localizada no catálogo autorizado'});return json(res,200,{failure:s.failures?.get(diag[2])||null,media:s.mediaTypes?.get(diag[2])||null});}
