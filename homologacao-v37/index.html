@@ -237,6 +237,7 @@
     #video-player-overlay.player-controls-hidden #player-top-bar { display:none !important; }
     #video-player-overlay.player-controls-hidden { cursor:none; }
     .pairing-qr-frame { min-width:0; max-width:100%; }
+    .pairing-link { overflow-wrap:anywhere; }
     #tv-pairing-qr { max-width:100%; flex-shrink:1; }
     #tv-pairing-qr img, #tv-pairing-qr canvas { max-width:100%; object-fit:contain; }
     .add-playlist-screen .pairing-panel { margin: .65rem auto 1rem; max-width:58rem; grid-template-columns:minmax(0,1fr) auto; gap:1rem; padding:.85rem 1.5rem; }
@@ -899,83 +900,45 @@
       return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0] || null;
     }
 
-    let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false, pendingCloudActive=null;
-    async function syncActivePlaylist(automatic=false) {
+    let cloudSyncBusy=false, pendingCloudActive=null;
+    async function stagePairApi(action,extra={},timeout=15000){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+      try{const r=await fetch('/homologacao/pairing/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,...extra}),signal:controller.signal});
+        const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||'Pareamento indisponível (HTTP '+r.status+').');return d;
+      }finally{clearTimeout(timer);}
+    }
+    async function syncActivePlaylist(automatic=false){
       if(cloudSyncBusy)return;
+      if(!appState.macAddress||!appState.deviceKey){if(!automatic)showToast('Identificação do dispositivo ainda não está pronta.','error');return;}
       cloudSyncBusy=true;
       try{
-      const pl = getActivePlaylist();
-      if (!appState.macAddress || !appState.deviceKey) {
-        showToast('Identificação automática do dispositivo ainda não está pronta. Atualize o aplicativo e tente novamente.', 'error');
-        if(!automatic)navigateTo('settings');
-        return;
-      }
-      if(!automatic)showToast('Sincronizando listas da nuvem…', 'info');
-      try {
-        const response = await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
-          body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey })
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.success) throw new Error(data.message || 'Sincronização indisponível.');
-        if(!Array.isArray(data.playlists))throw Error('Resposta de sincronização inválida');
-        const remoteIds=new Set(data.playlists.map(p=>'cloud-'+p.id));
-        const previousCount=appState.playlists.length;
-        appState.playlists=appState.playlists.filter(p=>!p.id.startsWith('cloud-')||remoteIds.has(p.id));
-        const removed=previousCount-appState.playlists.length;
-        if(!appState.playlists.some(p=>p.id===appState.activePlaylistId))appState.activePlaylistId=appState.playlists[0]?.id||null;
-        let imported = 0;
-        for (const remote of data.playlists) {
-          const cached=appState.playlists.find(p=>p.id==='cloud-'+remote.id);
-          if(cached&&cached.url===remote.payload&&cached.type===remote.type){cached.name=remote.name||cached.name;imported++;continue;}
-          try{
-          if (!remote.payload) continue;
-          let items;
-          if (remote.payload.startsWith('#GALAXSTREAM_SOURCE:')) {
-            const streamed = await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/playlists/stream', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
-              body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
-            });
-            if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
-            items = await parseM3UResponse(streamed, 500000);
-          } else {
-            const raw = /^\s*#EXTM3U/i.test(remote.payload) || /^\s*#EXTINF:/im.test(remote.payload)
-              ? remote.payload
-              : null;
-            items = raw===null ? await importPlaybackSource(remote.payload) : parseM3UText(raw).slice(0, 500000);
+        const data=await stagePairApi('poll'),request=data.request;
+        if(!request){if(!automatic)showToast('Nenhuma nova lista enviada pelo portal. Suas listas foram preservadas.','info');return;}
+        const id='pl-push-'+request.id;
+        let playlist=appState.playlists.find(p=>p.id===id);
+        try{
+          if(!playlist){
+            showToast('Importando lista enviada pelo celular…','info');
+            const items=await importPlaybackSource(request.source);
+            if(!items.length)throw Error('Lista vazia ou inválida');
+            playlist={id,name:request.name,type:request.type,url:'',items:items.slice(0,100000)};
+            appState.playlists.unshift(playlist);temporaryPlaylistSources.set(id,request.source);restoredSources.delete(id);
           }
-          if (!items.length) continue;
-          const id = 'cloud-' + remote.id;
-          playbackImports.delete('cloud-session:'+id);
-          const existing = appState.playlists.findIndex(x => x.id === id);
-          const cloudPlaylist = { id, name: remote.name || 'Lista sincronizada', type: remote.type || 'm3u', url: remote.payload, items };
-          if (existing >= 0) appState.playlists[existing] = cloudPlaylist;
-          else appState.playlists.unshift(cloudPlaylist);
-          imported++;
-          }catch(error){console.warn('Falha ao importar lista remota',error);}
+          if(!appState.activePlaylistId)appState.activePlaylistId=id;
+          if(!await persistImportedLists())throw Error('Não foi possível salvar a lista neste dispositivo.');
+          await stagePairApi('ack',{id:request.id,ok:true,count:playlist.items.length});
+          showToast('Lista recebida e salva: '+playlist.name+' ('+playlist.items.length+' itens).');
+          if(['home','lists','add-playlist'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen==='add-playlist'?'lists':currentScreen);
+        }catch(e){
+          await stagePairApi('ack',{id:request.id,ok:false}).catch(()=>{});
+          showToast('Falha ao importar a lista do portal: '+e.message,'error');
         }
-        const complete=data.playlists.every(p=>appState.playlists.some(x=>x.id==='cloud-'+p.id&&x.url===p.payload));
-        if(complete)cloudRevision=Number(data.revision);
-        if(pendingCloudActive&&appState.playlists.some(p=>p.id===pendingCloudActive)){appState.activePlaylistId=pendingCloudActive;pendingCloudActive=null;}else if(pendingCloudActive&&!remoteIds.has(pendingCloudActive))pendingCloudActive=null;
-        if (imported||removed) {
-          if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;
-          if(['home','lists'].includes(currentScreen)&&document.getElementById('video-player-overlay').classList.contains('hidden'))navigateTo(currentScreen);
-          if(!automatic)showToast(`${imported} lista(s) sincronizada(s); ${removed} removida(s).`);
-        } else {
-          if(!automatic)showToast('Conectado à nuvem. Nenhuma lista remota encontrada.', 'info');
-        }
-      } catch (err) {
-        console.warn('Sincronização remota indisponível:', err);
-        if(!automatic)showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');
-      }
-      }finally{cloudSyncBusy=false;}
+      }catch(e){if(!automatic)showToast(e.message,'error');}
+      finally{cloudSyncBusy=false;}
     }
     async function pollCloudRevision(){
-      if(cloudPollBusy||cloudSyncBusy||document.hidden||!appState.macAddress||!appState.deviceKey||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;
-      cloudPollBusy=true;
-      try{const r=await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
+      if(document.hidden||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;
+      await syncActivePlaylist(true);
     }
 
     const playbackImports = new Map();
@@ -2021,7 +1984,7 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u'&&!p.id.startsWith('cloud-')).map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();return true;}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');return false;}}
     async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');for(const p of lists){if(p.source){temporaryPlaylistSources.set(p.id,p.source);restoredSources.add(p.id);delete p.source;}}let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(typeof saved.active==='string'&&saved.active.startsWith('cloud-'))pendingCloudActive=saved.active;if(repaired||lists.length!==saved.lists.length||(!pendingCloudActive&&saved.active!==appState.activePlaylistId))await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       pendingCloudActive=null;
@@ -2103,7 +2066,7 @@
               <p class="text-sm text-sky-100/90">Escaneie o QR Code com a câmera do celular para conectar esta TV automaticamente.</p>
               <div>
                 <p class="pairing-method mb-1">OU ACESSE PELO NAVEGADOR</p>
-                <a class="tv-focusable pairing-link" href="https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled/" target="_blank" rel="noopener noreferrer">https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled/</a>
+                <a class="tv-focusable pairing-link" href="https://galaxstream-xc-proxy.onrender.com/homologacao/portal" target="_blank" rel="noopener noreferrer">https://galaxstream-xc-proxy.onrender.com/homologacao/portal</a>
               </div>
               <p class="text-xs md:text-sm text-white/80">Informe o endereço MAC e a chave do dispositivo exibidos no aplicativo.</p>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
@@ -2117,72 +2080,23 @@
       createTvPairingQR();
     }
 
-    // Pareamento: o QR só é exibido quando o backend devolver uma URL temporária.
-    // Nunca colocar a chave permanente do dispositivo na URL ou no QR.
-    async function loadQrLibrary() {
-      if (window.QRCode) return true;
-      const sources = [
-        'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
-        'https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js'
-      ];
-      for (const src of sources) {
-        try {
-          await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = src; script.async = true;
-            script.onload = resolve; script.onerror = reject;
-            document.head.appendChild(script);
-          });
-          if (window.QRCode) return true;
-        } catch (_) {}
-      }
-      return false;
-    }
-
-    async function createTvPairingQR() {
-      const status = document.getElementById('tv-pairing-status');
-      const qrBox = document.getElementById('tv-pairing-qr');
-      if (!status || !qrBox) return;
-      if (!appState.macAddress || !appState.deviceKey) {
-        status.textContent = 'Preparando a identificação automática deste dispositivo…';
-        status.className = 'text-xs font-bold text-amber-300';
-        qrBox.innerHTML = '<div class="p-2 text-center text-slate-700 text-xs font-bold">Identificando dispositivo automaticamente…</div>';
-        return;
-      }
-      status.textContent = 'Solicitando um código temporário e seguro ao servidor…';
-      status.className = 'text-xs font-bold text-amber-300';
-      qrBox.textContent = 'Gerando QR…';
-      try {
-        const response = await fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/pairing/create', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
-          body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'LumiaPlay Smart TV' })
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.success || !data.pairing_url) throw new Error(data.message || `API indisponível (HTTP ${response.status}).`);
-        const libraryReady = await loadQrLibrary();
-        if (!libraryReady) {
-          qrBox.innerHTML = '<div class="p-2 text-center text-slate-800 text-xs font-bold">Não foi possível carregar o gerador local do QR. Verifique a conexão da TV e tente novamente.</div>';
-          status.textContent = 'A API respondeu, mas a biblioteca de QR não carregou. Tente novamente com a TV conectada à internet.';
-          status.className = 'text-xs font-bold text-amber-300';
-          return;
-        }
-        qrBox.textContent = '';
-        let pairingUrl = data.pairing_url;
-        try { const u = new URL(pairingUrl); if (['https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled','https://galaxstream-xc-proxy.onrender.com/homologacao/portal-disabled'].includes(u.origin) && /^[a-f0-9]{32,}$/i.test(appState.deviceKey)) { const fragment = new URLSearchParams(u.hash.slice(1)); fragment.set('key_hint', appState.deviceKey.slice(-4)); u.hash = fragment.toString(); pairingUrl = u.toString(); } } catch (_) { /* Keep the existing server-provided QR URL. */ }
-        new QRCode(qrBox, { text: pairingUrl, width: 320, height: 320, colorDark: '#080b18', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
-        const qrImage = qrBox.querySelector('img');
-        if (qrImage) { qrImage.alt = 'QR Code temporário para vincular esta Smart TV'; qrImage.style.width = '100%'; qrImage.style.height = '100%'; qrImage.style.display = 'block'; }
-        const qrCanvas = qrBox.querySelector('canvas');
-        if (qrCanvas) { qrCanvas.style.width = '100%'; qrCanvas.style.height = '100%'; qrCanvas.style.display = 'block'; }
-        status.textContent = 'QR Code gerado. Escaneie com o celular para vincular esta TV.';
-        status.className = 'text-xs font-bold text-emerald-300';
-      } catch (err) {
-        qrBox.innerHTML = '<div class="p-2 text-center text-slate-800 text-xs font-bold">QR aguardando conexão com o servidor</div>';
-        status.textContent = 'Não foi possível gerar o QR: ' + (err.message || 'falha de comunicação com a API.');
-        status.className = 'text-xs font-bold text-rose-300';
-        console.warn('Falha ao gerar QR de pareamento:', err);
-      }
+    // QR gerado no próprio servidor, sem CDN externa nem chave permanente na URL.
+    async function createTvPairingQR(){
+      const status=document.getElementById('tv-pairing-status'),qrBox=document.getElementById('tv-pairing-qr');
+      if(!status||!qrBox)return;
+      status.textContent='Gerando QR temporário…';qrBox.textContent='Gerando QR…';
+      try{
+        const data=await stagePairApi('create');
+        if(!status.isConnected||!qrBox.isConnected)return;
+        const u=new URL(data.pairing_url);
+        if(u.origin!==location.origin||u.pathname!=='/homologacao/portal'||!/^#p=[a-f0-9]{48}$/.test(u.hash)||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qr_image))throw Error('Resposta de pareamento inválida.');
+        const image=document.createElement('img');image.src=data.qr_image;image.alt='QR Code temporário para vincular esta Smart TV';image.style.cssText='width:100%;height:100%;object-fit:contain;display:block';
+        qrBox.replaceChildren(image);
+        const link=status.closest('.pairing-panel')?.querySelector('.pairing-link');if(link){link.href=data.pairing_url;link.textContent=location.origin+'/homologacao/portal';}
+        status.textContent='QR Code gerado. Escaneie com o celular para vincular esta TV.';status.className='text-xs font-bold text-emerald-300';
+        const refresh=document.createElement('button');refresh.type='button';refresh.className='tv-focusable px-3 py-2 rounded-lg bg-white/10 text-white';refresh.textContent='Gerar novo QR';refresh.onclick=()=>createTvPairingQR();status.appendChild(document.createElement('br'));status.appendChild(refresh);
+        setTimeout(()=>{if(status.isConnected)createTvPairingQR();},Math.max(10000,Number(data.expires_at)-Date.now()+1000));
+      }catch(e){if(!status.isConnected)return;qrBox.textContent='QR indisponível';status.textContent='Não foi possível gerar o QR: '+e.message;status.className='text-xs font-bold text-rose-300';const retry=document.createElement('button');retry.type='button';retry.textContent='Tentar novamente';retry.className='tv-focusable px-3 py-2 rounded-lg bg-white/10 text-white';retry.onclick=()=>createTvPairingQR();status.appendChild(document.createElement('br'));status.appendChild(retry);}
     }
 
     async function checkXcAccount(){const server=document.getElementById('new-xc-url')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!server||!user||!pass){out.textContent='Preencha servidor, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://galaxstream-xc-proxy.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
@@ -3101,11 +3015,7 @@
       navigateTo('home');
       window.finishLumiaSplash();
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
-      // Register the displayed 10-character portal identifier using the existing private device credential.
-      if(appState.macAddress&&appState.deviceKey){
-        fetch('https://galaxstream-xc-proxy.onrender.com/homologacao/cloud-disabled/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
-      }
-      pollCloudRevision();setInterval(pollCloudRevision,20000);
+      pollCloudRevision();setInterval(pollCloudRevision,5000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
       sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);
