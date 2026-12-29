@@ -1,0 +1,9 @@
+LumiaPlay V40 — homologação esportiva isolada.
+Origem V39: GITHUB produção NÃO deve receber este patch.
+Novo ADM esportivo na rota /adm (mesma autenticação privada do laboratório).
+Configuração compartilhada de ligas, escudos, quantidade e visibilidade; consulta ESPN de hoje/próximos jogos, cache por liga, limite de 4 consultas simultâneas, falhas parciais explícitas.
+Nuvem e vínculo QR de produção desativados neste ambiente. As listas locais podem ser importadas, mas não são migradas da origem anterior. Portal oficial permanece inalterado. Configuração do ADM usa arquivo temporário; em Render Free pode ser perdida em reinícios/redeploys. Não confundir com integração do ADM oficial.
+Variáveis: STAGE_PASSWORD (mín.16 caracteres, segredo), STAGE_ORIGIN (URL HTTPS do laboratório).
+Instalar: cd stream-proxy && npm install --omit=dev; executar na raiz: node stream-proxy/server.cjs.
+Testes: node --test tests/staging-sports.test.cjs tests/jogos-dia.test.cjs tests/vod-regression.test.cjs — 12 aprovados localmente.
+O teste esportivo HTTP usa fixture controlada; ESPN real precisa ser validada no laboratório; não houve teste em Smart TV física.

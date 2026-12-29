@@ -16,11 +16,11 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HLS.js para reprodução de streams .m3u8 no navegador -->
-  <script src="https://galaxstream-xc-proxy.onrender.com/vendor/hls-1.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js'"></script>
-  <script src="https://galaxstream-xc-proxy.onrender.com/vendor/mpegts-1.7.3.js" onerror="if(!this.dataset.retry){this.dataset.retry='1';this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js';}else{this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js';}"></script>
+  <script src="https://lumiaplay-v40-homologacao.onrender.com/vendor/hls-1.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js'"></script>
+  <script src="https://lumiaplay-v40-homologacao.onrender.com/vendor/mpegts-1.7.3.js" onerror="if(!this.dataset.retry){this.dataset.retry='1';this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js';}else{this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js';}"></script>
   <!-- QR gerado localmente no dispositivo; o token não é enviado a serviços de imagem. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://galaxstream-xc-proxy.onrender.com/vendor/dash-4.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js'"></script>
+  <script src="https://lumiaplay-v40-homologacao.onrender.com/vendor/dash-4.7.4.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js'"></script>
   <!-- Fontes Inter & Outfit -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -626,7 +626,7 @@
       // Inspect pathname, never credentials or arbitrary query text as category labels.
       const raw=String(url||''),parts=/^https?:\/\/([^/?#]+)(\/[^?#]*)?(?:\?([^#]*))?/i.exec(raw),path=normalize(parts?.[2]||'');
       const host=(parts?.[1]||'').toLowerCase(),query=parts?.[3]||'';
-      const ownProxy=host==='galaxstream-xc-proxy.onrender.com'&&/^\/(?:stream|series)\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(path);
+      const ownProxy=host==='lumiaplay-v40-homologacao.onrender.com'&&/^\/(?:stream|series)\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(path);
       if(ownProxy){const kind=query.match(/(?:^|&)kind=(canais|filmes|series)(?:&|$)/);if(kind)return kind[1];}
       // XC route is immediately before user/password/stream ID, even with a base path.
       const route=path.match(/\/(live|series|serie|tvshows?|movie|movies|filmes?|vod)\/[^/]+\/[^/]+\/[^/]+\/?$/);
@@ -901,6 +901,7 @@
 
     let cloudSyncBusy=false, cloudRevision=null, cloudPollBusy=false, pendingCloudActive=null;
     async function syncActivePlaylist(automatic=false) {
+      if(!automatic)showToast('Homologação isolada: importe a lista localmente. A nuvem de produção não é utilizada.', 'info');return;
       if(cloudSyncBusy)return;
       cloudSyncBusy=true;
       try{
@@ -912,9 +913,9 @@
       }
       if(!automatic)showToast('Sincronizando listas da nuvem…', 'info');
       try {
-        const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/sync', {
+        const response = await fetch('/isolated-cloud/sync', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
+          headers: { 'Content-Type': 'application/json', 'apikey':'homologacao' },
           body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey })
         });
         const data = await response.json().catch(() => ({}));
@@ -933,9 +934,9 @@
           if (!remote.payload) continue;
           let items;
           if (remote.payload.startsWith('#GALAXSTREAM_SOURCE:')) {
-            const streamed = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/playlists/stream', {
+            const streamed = await fetch('/isolated-cloud/playlists/stream', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
+              headers: { 'Content-Type': 'application/json', 'apikey':'homologacao' },
               body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, playlist_id: String(remote.id) })
             });
             if (!streamed.ok) throw new Error('Falha ao transmitir a lista: ' + (await streamed.text()).slice(0, 180));
@@ -972,10 +973,10 @@
       }
       }finally{cloudSyncBusy=false;}
     }
-    async function pollCloudRevision(){
+    async function pollCloudRevision(){return;
       if(cloudPollBusy||cloudSyncBusy||document.hidden||!appState.macAddress||!appState.deviceKey||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;
       cloudPollBusy=true;
-      try{const r=await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
+      try{const r=await fetch('/isolated-cloud/portal/revision',{method:'POST',headers:{'Content-Type':'application/json','apikey':'homologacao'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})});const d=await r.json();if(r.ok&&d.success&&Number.isFinite(Number(d.revision))&&Number(d.revision)!==cloudRevision)await syncActivePlaylist(true);}catch(_){}finally{cloudPollBusy=false;}
     }
 
     const playbackImports = new Map();
@@ -993,7 +994,7 @@
       if(source?.direct)return (await importDirectHttps(source.url)).items;
       const xc=source&&typeof source==='object'&&source.server;
       let payload=xc?{...source,output:output||preferredXcOutput()}:{url:source};if(!xc&&output){const u=new URL(source);if(/\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(u.searchParams.get('output'))){u.searchParams.set('output',output);payload={url:u.href};}}
-      const response = await fetch('https://galaxstream-xc-proxy.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       const data=await response.json();
       if(!response.ok||!data.playlist)throw Error(data.error||'Falha ao atualizar transmissão');
       return parseM3UText(data.playlist);
@@ -1013,14 +1014,14 @@
         const resolve=async()=>{
           let cached=playbackImports.get(key);
           if(!cached||Date.now()-cached.time>30*60000){
-            const promise=(async()=>{const response=await fetch('https://galaxstream-xc-proxy.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.session)throw Error(data.error||'Sessão da nuvem indisponível (HTTP '+response.status+')');return data.session;})();
+            const promise=(async()=>{const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.session)throw Error(data.error||'Sessão da nuvem indisponível (HTTP '+response.status+')');return data.session;})();
             cached={time:Date.now(),promise};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
           }
           const session=await cached.promise;
           const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url.trim()));
           const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
           const hint=streamFormatHint(url);const format=hint==='hls'?'m3u8':hint==='dash'?'mpd':hint==='ts'?'mpegts':hint==='file'?'mp4':hint;
-          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});
+          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});
         };
         const fail=e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');};
         resolve().catch(fail);
@@ -1036,11 +1037,11 @@
       if(temporaryPlaylistSources.has(pl.id)&&!restoredSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
     }
-    async function liveProxyDiagnosis(url,fallback){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return fallback;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);try{const response=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(response.status===410)return 'Sessão expirada (HTTP 410)';if(!response.ok)return fallback;const data=await response.json();if(data.failure&&Date.now()-data.failure.at<120000&&typeof data.failure.message==='string')return data.failure.message;}finally{clearTimeout(timer);}}catch(_){}return fallback;}
-    async function liveProxyObservedFormat(url){try{const u=new URL(url);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return null;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),2500);try{const res=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(!res.ok)return null;const data=await res.json();return data.media?.format||null;}finally{clearTimeout(timer);}}catch(_){return null;}}
+    async function liveProxyDiagnosis(url,fallback){try{const u=new URL(url);if(u.origin!=='https://lumiaplay-v40-homologacao.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return fallback;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);try{const response=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(response.status===410)return 'Sessão expirada (HTTP 410)';if(!response.ok)return fallback;const data=await response.json();if(data.failure&&Date.now()-data.failure.at<120000&&typeof data.failure.message==='string')return data.failure.message;}finally{clearTimeout(timer);}}catch(_){}return fallback;}
+    async function liveProxyObservedFormat(url){try{const u=new URL(url);if(u.origin!=='https://lumiaplay-v40-homologacao.onrender.com'||!/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname))return null;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),2500);try{const res=await fetch(u.href,{cache:'no-store',signal:controller.signal});if(!res.ok)return null;const data=await res.json();return data.media?.format||null;}finally{clearTimeout(timer);}}catch(_){return null;}}
     function liveBufferedSeconds(ranges,time){if(!ranges)return 0;for(let i=0;i<ranges.length;i++){const start=ranges.start(i),end=ranges.end(i);if(time>=start-0.25&&time<end)return Math.max(0,end-Math.max(time,start));}return 0;}
     function liveBufferProfile(value){return value==='fast'?{seconds:0,max:20,stash:384,timeout:18000}:value==='large'?{seconds:8,max:45,stash:1536,timeout:40000}:{seconds:4,max:30,stash:768,timeout:30000};}
-    function isAuthorizedProxyMedia(u){return u.origin==='https://galaxstream-xc-proxy.onrender.com'&&/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname);}
+    function isAuthorizedProxyMedia(u){return u.origin==='https://lumiaplay-v40-homologacao.onrender.com'&&/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname);}
     function openCurrentChannelVlc(){const v=document.getElementById('epg-mini-player');if(!/Android/i.test(navigator.userAgent)){showToast('A abertura externa do VLC está disponível no Android.','info');return;}let u;try{u=new URL(v?._authorizedMediaUrl||'');if(!isAuthorizedProxyMedia(u))throw Error();}catch(_){showToast('Aguarde a autorização do canal ou renove a lista.','error');return;}u.search='';u.hash='';const fallback=encodeURIComponent('https://play.google.com/store/apps/details?id=org.videolan.vlc');if(miniHls){miniHls.destroy();miniHls=null;}const status=document.getElementById('mini-status-label');if(status)status.textContent='Reprodução externa VLC';document.getElementById('mini-retry-channel')?.classList.remove('hidden');location.href='intent://'+u.host+u.pathname+'#Intent;scheme=https;action=android.intent.action.VIEW;type=video/*;package=org.videolan.vlc;S.browser_fallback_url='+fallback+';end';}
     function liveEnginePlan(hint,mode,preference,supported,proxy){
       const primary=hint==='hls'?(supported.nativeHls?['native','hls']:['hls','native']):hint==='ts'||hint==='flv'?['ts','hls','native']:hint==='dash'?['dash','native']:hint==='file'?['native']:preference==='ts'?['ts','hls','native']:['hls','ts','native'];
@@ -1125,7 +1126,7 @@
       }catch(e){if(controller.signal.aborted||e.name==='AbortError')throw vodError('Tempo excedido ao consultar o servidor.');throw e;}
       finally{clearTimeout(timer);}
     }
-    function vodProxyKey(raw,route='stream'){try{const u=new URL(raw);if(u.origin!=='https://galaxstream-xc-proxy.onrender.com')return '';const m=u.pathname.match(/^\/(stream|series)\/([a-f0-9]{48})\/([a-f0-9]{48})$/);return m&&m[1]===route?m[3]:'';}catch(_){return '';}}
+    function vodProxyKey(raw,route='stream'){try{const u=new URL(raw);if(u.origin!=='https://lumiaplay-v40-homologacao.onrender.com')return '';const m=u.pathname.match(/^\/(stream|series)\/([a-f0-9]{48})\/([a-f0-9]{48})$/);return m&&m[1]===route?m[3]:'';}catch(_){return '';}}
     function vodMatch(items,old,route='stream'){
       const list=items.filter(x=>x.type===old.type);
       const key=vodProxyKey(old.url,route);
@@ -1142,7 +1143,7 @@
       if(force||!cached||Date.now()-cached.time>120000){
         const xc=typeof source==='object'&&source.server;
         const body=xc?{...source,output:preferredXcOutput()}:{url:source};
-        const promise=vodJson('https://galaxstream-xc-proxy.onrender.com/'+(xc?'xc':'m3u'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},45000).then(d=>{
+        const promise=vodJson('https://lumiaplay-v40-homologacao.onrender.com/'+(xc?'xc':'m3u'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},45000).then(d=>{
           if(!d.playlist)throw vodError('Catálogo atualizado indisponível.');
           return parseM3UText(d.playlist);
         });
@@ -1154,7 +1155,7 @@
     async function vodCloudAddress(pl,item,force=false){
       const key='vod-cloud:'+pl.id;let cached=playbackImports.get(key);
       if(force||!cached||Date.now()-cached.time>30*60000){
-        const promise=vodJson('https://galaxstream-xc-proxy.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})},45000).then(d=>{
+        const promise=vodJson('https://lumiaplay-v40-homologacao.onrender.com/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey,playlist_id:pl.id.slice(6)})},45000).then(d=>{
           if(!/^[a-f0-9]{48}$/.test(d.session||''))throw vodError('Sessão autorizada indisponível.');return d.session;
         });
         cached={time:Date.now(),promise};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
@@ -1162,7 +1163,7 @@
       const session=await cached.promise;
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(item.url.trim()))),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
       const hint=streamFormatHint(item.url),format={hls:'m3u8',dash:'mpd',ts:'mpegts',flv:'flv',file:'auto'}[hint]||'auto';
-      return 'https://galaxstream-xc-proxy.onrender.com/stream/'+session+'/'+hash+'?format='+format+'&kind='+item.type;
+      return 'https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format+'&kind='+item.type;
     }
     function attachVodPlayback(video,item,pl,onReady,onError){
       let stopped=false,engine=null,renewed=false,starting=0;
@@ -2143,6 +2144,7 @@
       const status = document.getElementById('tv-pairing-status');
       const qrBox = document.getElementById('tv-pairing-qr');
       if (!status || !qrBox) return;
+      status.textContent='Homologação isolada: use importação local; portal oficial não vincula este dispositivo de teste.';qrBox.textContent='Vínculo de produção desativado';return;
       if (!appState.macAddress || !appState.deviceKey) {
         status.textContent = 'Preparando a identificação automática deste dispositivo…';
         status.className = 'text-xs font-bold text-amber-300';
@@ -2153,9 +2155,9 @@
       status.className = 'text-xs font-bold text-amber-300';
       qrBox.textContent = 'Gerando QR…';
       try {
-        const response = await fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/pairing/create', {
+        const response = await fetch('/isolated-cloud/pairing/create', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN' },
+          headers: { 'Content-Type': 'application/json', 'apikey':'homologacao' },
           body: JSON.stringify({ mac_address: appState.macAddress, device_key: appState.deviceKey, device_label: 'LumiaPlay Smart TV' })
         });
         const data = await response.json().catch(() => ({}));
@@ -2185,7 +2187,7 @@
       }
     }
 
-    async function checkXcAccount(){const server=document.getElementById('new-xc-url')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!server||!user||!pass){out.textContent='Preencha servidor, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://galaxstream-xc-proxy.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
+    async function checkXcAccount(){const server=document.getElementById('new-xc-url')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!server||!user||!pass){out.textContent='Preencha servidor, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
     async function handleAddNewPlaylistForm(e) {
       e.preventDefault();
       const name = document.getElementById('new-pl-name').value.trim() || 'Nova Lista M3U';
@@ -2211,7 +2213,7 @@
           direct=false;
           temporarySource=urlLabel;
           setLoaderStatus('Importando lista pelo servidor seguro…');
-          const response=await fetch('https://galaxstream-xc-proxy.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
+          const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
           const result=await response.json();
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
           parsedItems=parseM3UText(result.playlist);
@@ -2222,7 +2224,7 @@
           temporarySource={server,user,pass};
           urlLabel=server;
           setLoaderStatus('Conectando à Conta XC pelo servidor seguro…');
-          const response = await fetch('https://galaxstream-xc-proxy.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass,output:preferredXcOutput()})});
+          const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass,output:preferredXcOutput()})});
           const result=await response.json();
           if(!response.ok || !result.playlist)throw Error(result.error||'Falha na Conta XC');
           parsedItems = parseM3UText(result.playlist);
@@ -2308,7 +2310,7 @@
     function epgDateKey(stamp,offset){const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',...epgOptions(offset)}).formatToParts(epgDate(stamp,offset));return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');}
     function epgClock(stamp,offset){return epgDate(stamp,offset).toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12',...epgOptions(offset)});}
     function epgDays(offset){const today=epgDateKey(Date.now(),offset);const start=Date.parse(today+'T12:00:00Z');return Array.from({length:7},(_,i)=>{const d=new Date(start+i*86400000);return {key:d.toISOString().slice(0,10),day:String(d.getUTCDate()),name:d.toLocaleDateString(currentLocale(),{weekday:'short',timeZone:'UTC'}).replace('.','')};});}
-    async function importXmltv(pl,source){if(!pl||!source)throw Error('Informe uma fonte XMLTV');const response=await fetch('https://galaxstream-xc-proxy.onrender.com/epg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(typeof source==='string'?{url:source}:source)});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Guia indisponível');}const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror')||xml.documentElement.localName!=='tv')throw Error('Guia XMLTV inválido');const channels=new Map();for(const item of pl.items||[]){if(item.type==='canais'&&item.tvgId){const key=item.tvgId.trim().toLowerCase();if(!channels.has(key))channels.set(key,[]);channels.get(key).push(item);}}const programs=new Map();let count=0;const now=Date.now();for(const p of xml.getElementsByTagName('programme')){const key=(p.getAttribute('channel')||'').trim().toLowerCase();if(!channels.has(key))continue;const start=xmltvTime(p.getAttribute('start')),end=xmltvTime(p.getAttribute('stop'));if(!start||!end||end.stamp<=start.stamp||end.stamp<now-86400000||start.stamp>now+8*86400000)continue;const title=(p.getElementsByTagName('title')[0]?.textContent||'').trim().slice(0,300);if(!title)continue;if(!programs.has(key))programs.set(key,[]);const group=programs.get(key);if(group.length>=400||count>=50000)continue;group.push({title,startMs:start.stamp,endMs:end.stamp,offset:start.offset,endOffset:end.offset});count++;}if(!count)throw Error('Nenhum programa com identificador e horário compatíveis encontrado');for(const [key,items] of channels){const group=(programs.get(key)||[]).sort((a,b)=>a.startMs-b.startMs);for(const item of items)item.epg=group;}await persistImportedLists();return count;}
+    async function importXmltv(pl,source){if(!pl||!source)throw Error('Informe uma fonte XMLTV');const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/epg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(typeof source==='string'?{url:source}:source)});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Guia indisponível');}const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror')||xml.documentElement.localName!=='tv')throw Error('Guia XMLTV inválido');const channels=new Map();for(const item of pl.items||[]){if(item.type==='canais'&&item.tvgId){const key=item.tvgId.trim().toLowerCase();if(!channels.has(key))channels.set(key,[]);channels.get(key).push(item);}}const programs=new Map();let count=0;const now=Date.now();for(const p of xml.getElementsByTagName('programme')){const key=(p.getAttribute('channel')||'').trim().toLowerCase();if(!channels.has(key))continue;const start=xmltvTime(p.getAttribute('start')),end=xmltvTime(p.getAttribute('stop'));if(!start||!end||end.stamp<=start.stamp||end.stamp<now-86400000||start.stamp>now+8*86400000)continue;const title=(p.getElementsByTagName('title')[0]?.textContent||'').trim().slice(0,300);if(!title)continue;if(!programs.has(key))programs.set(key,[]);const group=programs.get(key);if(group.length>=400||count>=50000)continue;group.push({title,startMs:start.stamp,endMs:end.stamp,offset:start.offset,endOffset:end.offset});count++;}if(!count)throw Error('Nenhum programa com identificador e horário compatíveis encontrado');for(const [key,items] of channels){const group=(programs.get(key)||[]).sort((a,b)=>a.startMs-b.startMs);for(const item of items)item.epg=group;}await persistImportedLists();return count;}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryLabel(group){const pl=getActivePlaylist();return (tvPrefs.categoryAliases||{})[pl?.id]?.[group]||group;}
     function customCollections(){return ((tvPrefs.customCollections||{})[getActivePlaylist()?.id]||[]).filter(g=>g&&typeof g.id==='string'&&Array.isArray(g.groups));}
@@ -2332,7 +2334,7 @@
       const keys=Object.keys(playbackHistory);if(keys.length>1500){keys.sort((a,b)=>playbackHistory[a].at-playbackHistory[b].at).slice(0,keys.length-1500).forEach(k=>delete playbackHistory[k]);}
       try{localStorage.setItem('galax_history',JSON.stringify(playbackHistory));}catch(_){}
     }
-    function homeHighlightMode(){const mode=tvPrefs.homeHighlight;return ['football','upcoming','channels','movies','series','off'].includes(mode)?mode:tvPrefs.sports===false?'off':'upcoming';}
+    function homeHighlightMode(){const mode=tvPrefs.homeHighlight;return ['football','upcoming','channels','movies','series','off'].includes(mode)?mode:tvPrefs.sports===false?'off':'football';}
     function isSportsHighlight(){return ['football','upcoming'].includes(homeHighlightMode());}
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
@@ -2414,7 +2416,7 @@
       'Nenhuma lista ativa':['Nenhuma lista ativa','No active playlist','Ninguna lista activa','Aucune liste active','Nessuna lista attiva','Keine aktive Liste','لا توجد قائمة نشطة'],
       'Nenhuma lista cadastrada. Adicione uma lista ou sincronize com a nuvem.':['Nenhuma lista registada. Adicione uma lista ou sincronize com a nuvem.','No playlists yet. Add a playlist or sync with the cloud.','No hay listas. Añada una lista o sincronice con la nube.','Aucune liste. Ajoutez une liste ou synchronisez avec le cloud.','Nessuna lista. Aggiungi una lista o sincronizza con il cloud.','Keine Listen. Fügen Sie eine Liste hinzu oder synchronisieren Sie mit der Cloud.','لا توجد قوائم. أضف قائمة أو زامن مع السحابة.']
     });
-    const homeHighlightChoices=[['football','Central do futebol'],['upcoming','Próximos jogos'],['channels','Canais'],['movies','Filmes adicionados recentemente'],['series','Séries adicionadas recentemente'],['off','Desativar']];
+    const homeHighlightChoices=[['football','Jogos do Dia'],['upcoming','Próximos jogos'],['channels','Canais'],['movies','Filmes adicionados recentemente'],['series','Séries adicionadas recentemente'],['off','Desativar']];
     function renderHighlightSettings(panel){
       const group=document.createElement('div');group.className='settings-flow-options';group.setAttribute('role','group');group.setAttribute('aria-label',localizedSettings()[10]);panel.appendChild(group);
       for(const [value,label] of homeHighlightChoices){const b=document.createElement('button');b.type='button';b.id='settings-highlight-'+value;b.className='tv-focusable settings-choice';b.setAttribute('aria-pressed',String(homeHighlightMode()===value));b.textContent=tr(label);b.onclick=()=>{setTvPref('homeHighlight',value);const next=document.getElementById(b.id);if(next)setFocusedElement(next);showToast(tr('Destaque salvo'));};group.appendChild(b);}
@@ -2940,13 +2942,14 @@
       { id: 'uefa.champions', name: 'Champions League' },
       { id: 'eng.1', name: 'Premier League' },
       { id: 'esp.1', name: 'La Liga' },
-      {id:'bra.2',name:'Brasileirão Série B'}, {id:'conmebol.sudamericana',name:'Sul-Americana'}, {id:'uefa.europa',name:'Europa League'}, {id:'ita.1',name:'Serie A'}, {id:'ger.1',name:'Bundesliga'}, {id:'fra.1',name:'Ligue 1'}, {id:'por.1',name:'Liga Portugal'}, {id:'fifa.world',name:'Copa do Mundo'}
+      {id:'bra.2',name:'Brasileirão Série B'}, {id:'conmebol.sudamericana',name:'Sul-Americana'}, {id:'uefa.europa',name:'Europa League'}, {id:'ita.1',name:'Serie A'}, {id:'ger.1',name:'Bundesliga'}, {id:'fra.1',name:'Ligue 1'}, {id:'por.1',name:'Liga Portugal'}, {id:'fifa.world',name:'Copa do Mundo'}, {id:"eng.fa",name:"FA Cup"}, {id:"eng.league_cup",name:"Copa da Liga Inglesa"}, {id:"esp.copa_del_rey",name:"Copa do Rei"}, {id:"ita.coppa_italia",name:"Copa da Itália"}, {id:"ger.dfb_pokal",name:"Copa da Alemanha"}, {id:"fra.coupe_de_france",name:"Copa da França"}, {id:"arg.1",name:"Campeonato Argentino"}, {id:"mex.1",name:"Liga MX"}, {id:"usa.1",name:"MLS"}, {id:"afc.cup",name:"Copa da Ásia"}
     ];
+    let sportsConfig={enabled:true,maxMatches:8,showLogos:true,leagues:SPORTS_LEAGUES.map(x=>x.id)};
     let sportsTickerBusy = false;
-    let sportsLastMatches = (()=>{try{const v=JSON.parse(localStorage.getItem('galax_sports_cache')||'null');return v&&Date.now()-v.at<21600000&&Array.isArray(v.matches)?v.matches:[];}catch(_){return [];}})();
+    let sportsLastMatches = (()=>{try{const v=JSON.parse(localStorage.getItem('lumiaplay_v40_sports_cache')||'null');return v&&Date.now()-v.at<21600000&&Array.isArray(v.matches)?v.matches:[];}catch(_){return [];}})();
     let sportsTickerTimer = null;
     function sportsDateKey(date) {
-      return date.getFullYear() + String(date.getMonth()+1).padStart(2,'0') + String(date.getDate()).padStart(2,'0');
+      const br=new Date(date.getTime()-10800000); return br.toISOString().slice(0,10).replace(/-/g,'');
     }
     function safeArtwork(value){try{const u=new URL(String(value));if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return '';return sportsEscape(u.href);}catch(_){return '';}}
     function sportsEscape(value) {
@@ -2984,7 +2987,7 @@
       if(!ticker||!toolbar||!title||!list||currentScreen!=='home')return;
       const sports=isSportsHighlight();ticker.classList.toggle('image-highlights',!sports);toolbar.hidden=!sports;list.textContent='';status.textContent='';ticker.style.display=mode==='off'?'none':'';
       if(mode==='off')return;
-      if(sports){title.textContent=tr(homeHighlightChoices.find(x=>x[0]===mode)[1]);icon.textContent='⚽';refresh.textContent='↻ '+tr('Atualizar');list.setAttribute('aria-label',title.textContent);if(sportsLastMatches.length)drawSportsHighlights(sportsLastMatches);refreshSportsTicker();return;}
+      if(sports){title.textContent=tr(homeHighlightChoices.find(x=>x[0]===mode)[1]);icon.textContent='⚽';refresh.textContent='↻ '+tr('Atualizar');list.setAttribute('aria-label',title.textContent);if(sportsLastMatches.length)drawSportsHighlights(sportsLastMatches);else list.textContent='Buscando partidas…';refreshSportsTicker();return;}
       const type=mode==='channels'?'canais':mode==='movies'?'filmes':'series',items=homeArtworkItems(getActivePlaylist()?.items||[],type);
       list.setAttribute('aria-label',tr(homeHighlightChoices.find(x=>x[0]===mode)[1]));
       if(!items.length){ticker.style.display='none';return;}
@@ -2996,12 +2999,17 @@
       }
     }
     function refreshHomeHighlights(){if(isSportsHighlight())refreshSportsTicker(true);else renderHomeHighlights();}
+    function sportsTeamLogo(team){
+      if(typeof sportsConfig!=='undefined'&&!sportsConfig.showLogos)return '';
+      const raw=team?.logo||team?.logos?.[0]?.href;
+      try{const u=new URL(String(raw||''));if(u.protocol!=='https:'||u.username||u.password||!['a.espncdn.com','a1.espncdn.com','a2.espncdn.com','a3.espncdn.com','a4.espncdn.com'].includes(u.hostname))return '';return '<img alt="" width="24" height="24" style="object-fit:contain;flex-shrink:0" referrerpolicy="no-referrer" src="'+sportsEscape(u.href)+'">';}catch(_){return '';}
+    }
     function drawSportsHighlights(matches){
       if(currentScreen!=='home'||!isSportsHighlight())return;
       const list=document.getElementById('sports-match-list'),label=document.getElementById('sports-feed-status');if(!list||!label)return;
       const now=Date.now(),central=homeHighlightMode()==='football';
-      const sorted=matches.filter(({event})=>central||event.status?.type?.state==='pre'&&new Date(event.date).getTime()>=now-60000).slice().sort((a,b)=>central?Number(b.event.status?.type?.state==='in')-Number(a.event.status?.type?.state==='in')||new Date(a.event.date)-new Date(b.event.date):new Date(a.event.date)-new Date(b.event.date)).slice(0,30);
-      list.innerHTML=sorted.length?sorted.map(({event,league})=>{const comp=event.competitions?.[0]||{},teams=comp.competitors||[],home=teams.find(t=>t.homeAway==='home')||teams[0]||{},away=teams.find(t=>t.homeAway==='away')||teams[1]||{},live=event.status?.type?.state==='in',completed=event.status?.type?.completed;return '<article class="sports-match '+(live?'sports-match-live':'')+'"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[9px] font-extrabold text-purple-200 truncate">'+sportsEscape(league)+'</span><span class="text-[9px] font-black">'+sportsEscape(live?'● AO VIVO':completed?'ENCERRADO':'PRÓXIMO')+'</span></div><div class="flex items-center gap-2 text-xs font-bold"><span class="truncate flex-1">'+sportsEscape(home.team?.shortDisplayName||home.team?.displayName||'A definir')+'</span><span>'+sportsEscape(live||completed?(home.score??'—')+' × '+(away.score??'—'):'×')+'</span><span class="truncate flex-1 text-right">'+sportsEscape(away.team?.shortDisplayName||away.team?.displayName||'A definir')+'</span></div><div class="text-[10px] text-white/75 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';}).join(''):'<div class="sports-match text-xs">'+(central?'Nenhuma partida disponível.':'Nenhum próximo jogo encontrado.')+'</div>';
+      const sorted=matches.filter(({event})=>central?sportsDateKey(new Date(event.date))===sportsDateKey(new Date(now)):event.status?.type?.state==='pre'&&new Date(event.date).getTime()>=now-60000).slice().sort((a,b)=>central?Number(b.event.status?.type?.state==='in')-Number(a.event.status?.type?.state==='in')||new Date(a.event.date)-new Date(b.event.date):new Date(a.event.date)-new Date(b.event.date)).slice(0,typeof sportsConfig==='undefined'?8:sportsConfig.maxMatches);
+      list.innerHTML=sorted.length?sorted.map(({event,league})=>{const comp=event.competitions?.[0]||{},teams=comp.competitors||[],home=teams.find(t=>t.homeAway==='home')||teams[0]||{},away=teams.find(t=>t.homeAway==='away')||teams[1]||{},live=event.status?.type?.state==='in',completed=event.status?.type?.completed;return '<article class="sports-match '+(live?'sports-match-live':'')+'"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[9px] font-extrabold text-purple-200 truncate">'+sportsEscape(league)+'</span><span class="text-[9px] font-black">'+sportsEscape(live?'● AO VIVO':completed?'ENCERRADO':'PRÓXIMO')+'</span></div><div class="flex items-center gap-2 text-xs font-bold"><span class="truncate flex-1">'+sportsTeamLogo(home.team)+sportsEscape(home.team?.shortDisplayName||home.team?.displayName||'A definir')+'</span><span>'+sportsEscape(live||completed?(home.score??'—')+' × '+(away.score??'—'):'×')+'</span><span class="truncate flex-1 text-right">'+sportsTeamLogo(away.team)+sportsEscape(away.team?.shortDisplayName||away.team?.displayName||'A definir')+'</span></div><div class="text-[10px] text-white/75 mt-1">'+sportsEscape(sportsMatchTime(event))+'</div></article>';}).join(''):'<div class="sports-match text-xs">'+(central?'Nenhuma partida encontrada para hoje.':'Nenhum próximo jogo encontrado.')+'</div>';
       label.textContent=sorted.length+' partidas';
     }
     async function refreshSportsTicker(manual = false) {
@@ -3011,28 +3019,20 @@
       sportsTickerBusy = true;
       if (manual) label.textContent = 'Atualizando…';
       try {
-        const start = new Date();
-        const end = new Date(start); end.setDate(end.getDate()+6);
-        const dates = sportsDateKey(start)+'-'+sportsDateKey(end);
-        const results = await Promise.allSettled(SPORTS_LEAGUES.map(async league => {
-          const url = 'https://site.api.espn.com/apis/site/v2/sports/soccer/'+encodeURIComponent(league.id)+'/scoreboard?dates='+dates+'&limit=100';
-          let response; try { response=await fetch('https://galaxstream-xc-proxy.onrender.com/sports?league='+encodeURIComponent(league.id)+'&dates='+dates,{cache:'no-store'}); if(!response.ok)throw Error('relay'); } catch (_) { response=await fetch(url,{cache:'no-store'}); }
-          if (!response.ok) throw new Error('HTTP '+response.status);
-          const data = await response.json();
-          if(!Array.isArray(data.events))throw Error('Resposta esportiva inválida');
-          return data.events.map(event => ({event,league:league.name}));
-        }));
-        const failures=results.filter(r=>r.status==='rejected').length;
-        if(failures===results.length)throw Error('Calendário indisponível');
-        const matches = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-        const unique = new Map();
-        matches.forEach(item => unique.set(item.event.id,item));
-        let sorted=[...unique.values()].sort((a,b)=>new Date(a.event.date)-new Date(b.event.date));
-        if(failures&&!sorted.length&&sportsLastMatches.length)sorted=sportsLastMatches;
-        if(!failures||sorted.length){sportsLastMatches=sorted;try{localStorage.setItem('galax_sports_cache',JSON.stringify({at:Date.now(),matches:sorted.slice(0,500)}));}catch(_){}}
-        if(currentScreen==='home'&&isSportsHighlight()){drawSportsHighlights(sorted);if(failures)label.textContent+=' • consulta parcial';}
+        const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),65000);
+        try {
+          const configResponse=await fetch('/sports/config',{cache:'no-store',signal:controller.signal});
+          if(!configResponse.ok)throw Error('Configuração indisponível');
+          sportsConfig=await configResponse.json();
+          if(!sportsConfig.enabled){sportsLastMatches=[];list.textContent='Destaques esportivos desativados pelo administrador.';label.textContent='';return;}
+          const response=await fetch('/sports/today?mode='+encodeURIComponent(homeHighlightMode()),{cache:'no-store',signal:controller.signal});
+          const data=await response.json();
+          if(!response.ok||!Array.isArray(data.matches))throw Error(data.error||'Calendário indisponível');
+          sportsLastMatches=data.matches;
+          if(currentScreen==='home'&&isSportsHighlight()){drawSportsHighlights(data.matches);if(data.failed)label.textContent+=' • consulta parcial ('+data.failed+' ligas indisponíveis)';}
+        } finally {clearTimeout(timeout);}
       } catch(error){
-        if(currentScreen==='home'&&isSportsHighlight()){if(sportsLastMatches.length)drawSportsHighlights(sportsLastMatches);label.textContent='Não foi possível atualizar agora';if(!sportsLastMatches.length)list.textContent='Falha ao consultar os jogos.';}
+        if(currentScreen==='home'&&isSportsHighlight()){if(sportsLastMatches.length)drawSportsHighlights(sportsLastMatches);label.textContent='Não foi possível atualizar agora';if(!sportsLastMatches.length)list.textContent='Falha ao consultar os jogos. Use Atualizar para tentar novamente.';}
       } finally {
         sportsTickerBusy = false;
       }
@@ -3102,13 +3102,13 @@
       window.finishLumiaSplash();
       updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
       // Register the displayed 10-character portal identifier using the existing private device credential.
-      if(appState.macAddress&&appState.deviceKey){
-        fetch('https://becjnlcjrodcznucnaeg.supabase.co/functions/v1/galaxstream-api/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xKGmWjayJ1aYXhb1YK15Gw_vOJCnCpN'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
+      if(false){
+        fetch('/isolated-cloud/portal/register',{method:'POST',headers:{'Content-Type':'application/json','apikey':'homologacao'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');}).catch(()=>{});
       }
       pollCloudRevision();setInterval(pollCloudRevision,20000);
       refreshSportsTicker();
       if (sportsTickerTimer) clearInterval(sportsTickerTimer);
-      sportsTickerTimer = setInterval(() => refreshSportsTicker(), 5 * 60 * 1000);
+      sportsTickerTimer = setInterval(() => refreshSportsTicker(), 60 * 1000);
     });
   </script>
 </body>

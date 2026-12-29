@@ -1,0 +1,98 @@
+[
+  {
+    "id": "bra.1",
+    "name": "Brasileirão"
+  },
+  {
+    "id": "bra.copa_do_brasil",
+    "name": "Copa do Brasil"
+  },
+  {
+    "id": "conmebol.libertadores",
+    "name": "Libertadores"
+  },
+  {
+    "id": "uefa.champions",
+    "name": "Champions League"
+  },
+  {
+    "id": "eng.1",
+    "name": "Premier League"
+  },
+  {
+    "id": "esp.1",
+    "name": "La Liga"
+  },
+  {
+    "id": "bra.2",
+    "name": "Brasileirão Série B"
+  },
+  {
+    "id": "conmebol.sudamericana",
+    "name": "Sul-Americana"
+  },
+  {
+    "id": "uefa.europa",
+    "name": "Europa League"
+  },
+  {
+    "id": "ita.1",
+    "name": "Serie A"
+  },
+  {
+    "id": "ger.1",
+    "name": "Bundesliga"
+  },
+  {
+    "id": "fra.1",
+    "name": "Ligue 1"
+  },
+  {
+    "id": "por.1",
+    "name": "Liga Portugal"
+  },
+  {
+    "id": "fifa.world",
+    "name": "Copa do Mundo"
+  },
+  {
+    "id": "eng.fa",
+    "name": "FA Cup"
+  },
+  {
+    "id": "eng.league_cup",
+    "name": "Copa da Liga Inglesa"
+  },
+  {
+    "id": "esp.copa_del_rey",
+    "name": "Copa do Rei"
+  },
+  {
+    "id": "ita.coppa_italia",
+    "name": "Copa da Itália"
+  },
+  {
+    "id": "ger.dfb_pokal",
+    "name": "Copa da Alemanha"
+  },
+  {
+    "id": "fra.coupe_de_france",
+    "name": "Copa da França"
+  },
+  {
+    "id": "arg.1",
+    "name": "Campeonato Argentino"
+  },
+  {
+    "id": "mex.1",
+    "name": "Liga MX"
+  },
+  {
+    "id": "usa.1",
+    "name": "MLS"
+  },
+  {
+    "id": "afc.cup",
+    "name": "Copa da Ásia"
+  }
+]
