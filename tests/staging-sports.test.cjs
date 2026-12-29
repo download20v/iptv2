@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),http=requ
 const {createStaging}=require('../stream-proxy/staging.cjs');
 test('ADM e app compartilham configuração autenticada; rejeita origem externa; consulta e bloqueia nuvem',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumia-stage-')),password='test-only-strong-pass',origin='http://localhost:9999',auth='Basic '+Buffer.from('lumiaplay:'+password).toString('base64');let queries=0;
- const handler=createStaging({origin,password,stateFile:path.join(dir,'prefs.json'),now:()=>new Date('2026-12-29T15:00:00Z'),fetcher:async url=>{assert.match(url,/https:\/\/site\.api\.espn\.com\/.*bra\.1\/scoreboard/);queries++;return {ok:true,json:async()=>({events:[{id:'1',date:'2026-12-29T15:00:00Z'}]})}}});
+ const handler=createStaging({origin,password,stateFile:path.join(dir,'prefs.json'),now:()=>new Date('2026-12-29T15:00:00Z'),fetcher:async url=>{assert.match(url,/https:\/\/site\.api\.espn\.com\/.*bra\.1\/scoreboard/);assert.equal(new URL(url).searchParams.get('dates'),'20261229');queries++;return {ok:true,json:async()=>({events:[{id:'1',date:'2026-12-29T15:00:00Z'}]})}}});
  const server=http.createServer(async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end()}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;const headers={authorization:auth};
  try{
