@@ -81,20 +81,23 @@ const html=require('fs').readFileSync(require('path').join(__dirname,'index.html
  .split('galaxstream-xc-proxy.onrender.com').join(new URL(origin).host)
  .split('galaxstream-xc-proxy\\.onrender\\.com').join(new URL(origin).host.replace(/\./g,'\\.'));
 let loginAttempts=0;setInterval(()=>{loginAttempts=0},60000).unref();
-const loginPage='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LumiaPlay Homologação</title><body style="background:#090b19;color:white;font:18px system-ui;padding:16px"><main style="max-width:420px;margin:10vh auto"><h1>LumiaPlay</h1><p>Homologação V37 — ambiente de testes privado</p><form method="post" action="/homologacao-login"><label for="pin">Código de acesso</label><br><input id="pin" type="password" name="pin" required style="font:inherit;width:90%;padding:12px"><p><button style="font:inherit;padding:12px">Entrar</button></p></form><p>Importe sua lista autorizada. A produção não será sincronizada.</p></main></body></html>';
+// Private invitation link: fragment never travels with the HTTP request.
+const inviteScript=`<script>(function(){var match=/^#acesso=([a-zA-Z0-9]{12,128})$/.exec(location.hash);if(!match)return;fetch('/homologacao-login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'pin='+encodeURIComponent(match[1])}).then(function(r){if(r.ok){location.replace(location.pathname+location.search);}else{console.warn('Convite expirado ou inválido.');}}).catch(function(){console.warn('Não foi possível validar o convite.');});})();</script>`;
+const directHtml=html.replace('<head>','<head>'+inviteScript);
 function testPage(res,status,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY'});res.end(body)}
 async function stageGate(req,res,path){
  if(path==='/health')return false;
  if(req.headers.origin&&req.headers.origin!==origin){json(res,403,{error:'Origem inválida'});return true;}
  if(path==='/homologacao-login'&&req.method==='POST'){
   if(++loginAttempts>12){json(res,429,{error:'Aguarde um minuto'});return true;}
-  try{const data=new URLSearchParams(await read(req,1024));if(!safeEqual(data.get('pin'),testPin)){testPage(res,401,loginPage);return true;}}
+  try{const data=new URLSearchParams(await read(req,1024));if(!safeEqual(data.get('pin'),testPin)){json(res,401,{error:'Convite inválido'});return true;}}
   catch(e){if(!res.destroyed)json(res,400,{error:'Entrada inválida'});return true;}
-  res.writeHead(303,{'Location':'/','Set-Cookie':'lumia_v37='+testCookie+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400'+(origin.startsWith('https:')?'; Secure':'')});res.end();return true;
+  res.writeHead(204,{'Set-Cookie':'lumia_v37='+testCookie+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400'+(origin.startsWith('https:')?'; Secure':'')});res.end();return true;
  }
  const cookie=String(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('lumia_v37='))?.slice(10);
- if(!safeEqual(cookie,testCookie)){if(path==='/'||path==='/index.html')testPage(res,200,loginPage);else json(res,401,{error:'Autenticação necessária'});return true;}
- if(path==='/'||path==='/index.html'){testPage(res,200,html);return true;}
+ if((path==='/'||path==='/index.html')&&req.method==='GET'){testPage(res,200,directHtml);return true;}
+ if(req.method==='GET'&&vendorFiles.has(path))return false;
+ if(!safeEqual(cookie,testCookie)){json(res,401,{error:'Abra o link privado de teste para importar e reproduzir.'});return true;}
  if(path==='/cloud'||path.startsWith('/homologacao/')){json(res,403,{error:'Integração com produção desativada na homologação'});return true;}
  return false;
 }
