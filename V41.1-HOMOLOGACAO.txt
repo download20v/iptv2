@@ -1,0 +1,12 @@
+V41.1 - Correção pontual de filmes e séries em homologação
+Base: 40b8f5e0ddba9184582b2e632570e091f4a96cef
+O browser não envia Origin em consultas GET same-origin. /series e /stream-status
+agora aceitam essa ausência apenas nas rotas de leitura vinculadas à sessão
+aleatória e ao item autorizado; recusam Origin externo/nulo, Referer externo e
+Fetch Metadata diferente de same-origin, quando presentes. POST mantém a regra
+estrita. O HTTP 403 real do fornecedor permanece bloqueado, sem tentativas de
+contornar autorização. Player diferencia rejeição local de rejeição da mídia.
+Testes: HTTP com fornecedor de laboratório e mídia gerada localmente, MP4 Range,
+HLS e MPEG-TS, episódios, sessão expirada, origem externa e recusa do fornecedor;
+compatibilidade ES2017, ADM e esportes. Nenhuma alteração de layout, dados,
+serviços ou branch de produção. O teste do catálogo comercial depende do usuário.

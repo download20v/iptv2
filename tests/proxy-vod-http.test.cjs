@@ -52,7 +52,15 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    const cat=await fetch(base+'/xc',{method:'POST',headers,body:JSON.stringify({server:provider,user:'fixture',pass:'fixture'})});assert.equal(cat.status,200);
    const playlist=(await cat.json()).playlist.split('\n');const film=playlist.find(l=>l.includes('kind=filmes')),series=playlist.find(l=>l.includes('catalog=1'));
    assert(film&&series);const local=u=>{const x=new URL(u);return base+x.pathname+x.search;};
-   const list=await fetch(local(series),{headers});assert.equal(list.status,200);const episodes=(await list.json()).playlist;assert.match(episodes,/S02E01/);assert.match(episodes,/S02E02/);assert.match(episodes,/S01E01/);assert.equal(episodes.split('\n').filter(l=>l.startsWith('https:')).length,3);
+   // Same-origin GET in Chrome/TV may omit Origin (and old TVs omit Fetch Metadata).
+   const list=await fetch(local(series));assert.equal(list.status,200);
+   const sameOriginHeaders={'sec-fetch-site':'same-origin',referer:origin+'/'};
+   assert.equal((await fetch(local(series),{headers:sameOriginHeaders})).status,200);
+   for(const headers of [{origin:'https://foreign.example'},{'sec-fetch-site':'cross-site'},{referer:'https://foreign.example/'},{origin:'null'}]){
+     const rejected=await fetch(local(series),{headers});assert.equal(rejected.status,403);assert.equal((await rejected.json()).code,'INVALID_ORIGIN');
+   }
+   // Do not relax the strict Origin rule for credential-bearing catalog POST.
+   assert.equal((await fetch(base+'/xc',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,403);const episodes=(await list.json()).playlist;assert.match(episodes,/S02E01/);assert.match(episodes,/S02E02/);assert.match(episodes,/S01E01/);assert.equal(episodes.split('\n').filter(l=>l.startsWith('https:')).length,3);
    for(const link of [film,episodes.split('\n').find(l=>l.startsWith('https:'))]){
      const range=await fetch(local(link),{headers:{...headers,Range:'bytes=0-127'}});assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),'bytes 0-127/'+bytes.length);assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(0,128));
      const full=await fetch(local(link),{headers});assert.equal(full.status,200);const content=Buffer.from(await full.arrayBuffer());assert.deepEqual(content,bytes);
@@ -65,6 +73,12 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    const channel=await fetch(local(urls[1]),{headers});assert.equal(channel.status,200);assert.deepEqual(Buffer.from(await channel.arrayBuffer()),ts);
    const tsProbe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json','pipe:0'],{input:ts});assert.equal(tsProbe.status,0);assert.equal(JSON.parse(tsProbe.stdout).streams[0].codec_name,'h264');
    const lost=local(series).replace(/\/series\/[a-f0-9]{48}\//,'/series/'+'f'.repeat(48)+'/');assert.equal((await fetch(lost,{headers})).status,410);
-   deny=true;assert.equal((await fetch(local(series),{headers})).status,403);assert.equal((await fetch(local(film),{headers})).status,403);
+   const diagnostic=local(film).replace('/stream/','/stream-status/').split('?')[0];
+   const info=await fetch(diagnostic);assert.equal(info.status,200);assert.equal((await info.json()).media.format,'mp4');
+   for(const headers of [{origin:'https://foreign.example'},{'sec-fetch-site':'cross-site'}])assert.equal((await fetch(diagnostic,{headers})).status,403);
+   deny=true;
+   const blocked=await fetch(local(series));assert.equal(blocked.status,403);assert.equal((await blocked.json()).error,'Fornecedor retornou HTTP 403');
+   assert.equal((await fetch(local(film),{headers})).status,403);
+   const deniedInfo=await fetch(diagnostic);assert.equal(deniedInfo.status,200);assert.equal((await deniedInfo.json()).failure.status,403);
  }finally{server?.closeAllConnections();server?.close();supplier.closeAllConnections();supplier.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

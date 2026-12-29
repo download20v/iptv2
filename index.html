@@ -1059,7 +1059,7 @@
     }
     async function liveSessionInfo(url){
       try{const u=new URL(url);if(!isAuthorizedProxyMedia(u))return null;u.pathname=u.pathname.replace('/stream/','/stream-status/');u.search='';const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),3500);
-        try{const r=await fetch(u.href,{cache:'no-store',signal:ac.signal});if([401,403,404,410,429].includes(r.status))return {status:r.status};if(!r.ok)return null;return await r.json();}finally{clearTimeout(timer);}
+        try{const r=await fetch(u.href,{cache:'no-store',signal:ac.signal});if([401,403,404,410,429].includes(r.status)){const d=await r.json().catch(()=>({}));return {status:r.status,code:d.code,error:d.error};}if(!r.ok)return null;return await r.json();}finally{clearTimeout(timer);}
       }catch(_){return null;}
     }
     function liveAccessFailure(status){return ({401:'Fornecedor retornou HTTP 401',403:'Fornecedor retornou HTTP 403',404:'Transmissão não encontrada (HTTP 404)',410:'Sessão expirada (HTTP 410)',429:'Limite de conexões (HTTP 429)'})[Number(status)]||null;}
@@ -1127,7 +1127,7 @@
     async function vodJson(url,options={},timeout=25000){
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
       try{
-        const r=await fetch(url,{...options,cache:'no-store',signal:controller.signal});
+        const r=await fetch(url,{...options,credentials:'same-origin',cache:'no-store',signal:controller.signal});
         const data=await r.json().catch(()=>({}));
         if(controller.signal.aborted)throw vodError('Tempo excedido ao consultar o servidor.');
         if(!r.ok)throw vodError((typeof data.error==='string'?data.error:'Falha na consulta')+' (HTTP '+r.status+')',r.status);
@@ -1238,7 +1238,7 @@
         const info=await liveSessionInfo(url);if(disposed||finished||epoch!==token)return;
         const recent=info?.failure&&Date.now()-info.failure.at<120000?info.failure:null;
         const code=Number(info?.status||recent?.status);
-        if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':('Fornecedor retornou HTTP '+code));return;}
+        if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':info?.code==='INVALID_ORIGIN'?'Origem do aplicativo não autorizada (HTTP 403)':recent?.message||('Acesso à mídia recusado (HTTP '+code+')'));return;}
         if(recent?.message&&/não vídeo|documento/i.test(recent.message)){waiting=false;finish(recent.message);return;}
         const detected=info?.media?.format;
         const actual={m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file'}[detected];

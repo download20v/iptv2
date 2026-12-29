@@ -27,3 +27,9 @@ test('autoplay completely denied: explicit gesture, no infinite spinner',async()
 assert.equal(video.calls,2);await new Promise(r=>setTimeout(r,60));assert.equal(error,null);h.destroy();});
 test('native provider refusal detected by status and no alternative requests',async()=>{const {c}=setup({liveSessionInfo:async()=>({failure:{status:403,message:'Fornecedor retornou HTTP 403',at:Date.now()}})});const v=new Video(()=>Promise.reject(Object.assign(Error(),{name:'NotSupportedError'})));let error;const h=c.attachLegacyVodStream(v,addr(),()=>{},e=>error=e);await tick();assert.match(error,/403/);assert.equal(v.calls,1);h.destroy();});
 test('VOD renews expired session exactly once and keeps original content identity',async()=>{const {c,pl}=setup();const old={type:'filmes',name:'Filme',category:'FILMES',url:addr()},fresh={...old,url:addr('stream',newid)};let urls=[],error;c.fetch=async()=>response({playlist:JSON.stringify([fresh])});c.attachLegacyVodStream=(v,u,ok,fail)=>{urls.push(u);if(urls.length===1)queueMicrotask(()=>fail('Sessão expirada (HTTP 410)'));return {destroy(){}};};const h=c.attachVodPlayback({isConnected:true},old,pl,()=>{},e=>error=e);await tick();await tick();assert.deepEqual(urls,[addr(),fresh.url]);assert.equal(error,undefined);h.destroy();});
+test('proxy origin error is distinguished from a provider refusal',async()=>{
+ const {c}=setup({liveSessionInfo:async()=>({status:403,code:'INVALID_ORIGIN',error:'Origem inválida'})});
+ const v=new Video(()=>Promise.reject(Object.assign(Error(),{name:'NotSupportedError'})));
+ let error;const h=c.attachLegacyVodStream(v,addr(),()=>{},e=>error=e);await tick();
+ assert.match(error,/Origem do aplicativo não autorizada/);assert.doesNotMatch(error,/Fornecedor/);assert.equal(v.calls,1);h.destroy();
+});
