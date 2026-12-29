@@ -9,7 +9,7 @@ function validate(b){
  return {enabled:b.enabled,maxMatches:b.maxMatches,showLogos:b.showLogos,leagues:b.leagues};
 }
 function dateKey(d){return new Date(d.getTime()-10800000).toISOString().slice(0,10).replace(/-/g,'')}
-function createStaging({origin,password=process.env.STAGE_PASSWORD,fetcher=fetch,now=()=>new Date(),stateFile=process.env.STAGE_STATE_FILE||'/tmp/lumiaplay-v41-encrypted.json',remote=null}={}){
+function createStaging({origin,password=process.env.STAGE_PASSWORD,loginUser=process.env.STAGE_LOGIN_USER,loginPassword=process.env.STAGE_LOGIN_PASSWORD,fetcher=fetch,now=()=>new Date(),stateFile=process.env.STAGE_STATE_FILE||'/tmp/lumiaplay-v41-encrypted.json',remote=null}={}){
  if(!password||password.length<16)throw Error('STAGE_PASSWORD obrigatório (mínimo 16 caracteres)');
  let initial=defaults;try{const old=JSON.parse(process.env.STAGE_INITIAL_SPORTS||'null');if(old){initial=validate(old);if(initial.leagues.length===24)initial={...initial,leagues:leagues.map(x=>x.id)}}}catch{}
  const store=createStore({password,file:stateFile,remote:remote||remoteAdapter(process.env.STAGE_DB_URL,process.env.STAGE_DB_TOKEN),initial:{sports:initial,devices:{}}});
@@ -34,7 +34,9 @@ function createStaging({origin,password=process.env.STAGE_PASSWORD,fetcher=fetch
  }
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));return true};
  function html(res,file){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});res.end(fs.readFileSync(file));return true}
- const auth='Basic '+Buffer.from('lumiaplay:'+password).toString('base64');
+ // STAGE_PASSWORD is the stable storage encryption key; login credentials can be rotated independently.
+ if((loginUser!==undefined||loginPassword!==undefined)&&(!loginUser||loginUser.includes(':')||/[\r\n]/.test(loginUser)||!loginPassword||loginPassword.length<12||/[\r\n]/.test(loginPassword)))throw Error('Credenciais de homologação inválidas');
+ const auth='Basic '+Buffer.from((loginUser||'lumiaplay')+':'+(loginPassword||password)).toString('base64');
  const handler=async function(req,res){
   try{
    const url=new URL(req.url,origin),p=url.pathname;
