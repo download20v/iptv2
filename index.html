@@ -1005,8 +1005,9 @@
     async function importDirectHttps(rawUrl){const u=new URL(rawUrl);if(u.protocol!=='https:'||u.username||u.password||u.hash)throw Error('A conexão direta requer uma URL HTTPS válida autorizada pelo fornecedor.');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);try{const response=await fetch(u.href,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});if(!response.ok)throw importHttpError(response.status);const max=24*1024*1024;if(Number(response.headers.get('content-length'))>max)throw Error('Lista direta excede o limite de 24 MB.');let raw;if(response.body?.getReader){const reader=response.body.getReader(),decoder=new TextDecoder();let total=0;const chunks=[];for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('Lista direta excede o limite de 24 MB.');}chunks.push(decoder.decode(value,{stream:true}));}raw=chunks.join('')+decoder.decode();}else{raw=await response.text();if(raw.length>max)throw Error('Lista direta excede o limite de 24 MB.');}const result=directCatalogText(raw,response.url||u.href);const items=parseM3UText(typeof result==='string'?result:result.text);if(!items.length)throw Error('Nenhuma transmissão HTTPS válida na lista.');return {items,skipped:result.skipped||0};}catch(e){if(e.name==='AbortError')throw Error('Tempo de resposta da conexão direta excedido.');if(e instanceof TypeError)throw Error('Conexão direta indisponível: confira HTTPS, CORS e redirecionamentos com o fornecedor.');throw e;}finally{clearTimeout(timer);}}
     async function importPlaybackSource(source,output) {
       if(source?.direct)return (await importDirectHttps(source.url)).items;
-      const xc=source&&typeof source==='object'&&source.server;
-      let payload=xc?{...source,output:output||preferredXcOutput()}:{url:source};if(!xc&&output){const u=new URL(source);if(/\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(u.searchParams.get('output'))){u.searchParams.set('output',output);payload={url:u.href};}}
+      const xc=source&&typeof source==='object'&&(source.code||source.server);
+      if(xc&&!source.code)throw Error('Renove a conta XC em Listas e informe o código de acesso.');
+      let payload=xc?{code:source.code,user:source.user,pass:source.pass,output:output||preferredXcOutput()}:{url:source};if(!xc&&output){const u=new URL(source);if(/\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(u.searchParams.get('output'))){u.searchParams.set('output',output);payload={url:u.href};}}
       const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       const data=await response.json();
       if(!response.ok||!data.playlist)throw Error(data.error||'Falha ao atualizar transmissão');
@@ -1152,7 +1153,8 @@
       if(!pl||pl.direct)throw vodError('Renove a lista autorizada para reproduzir.');
       const source=temporaryPlaylistSources.get(pl.id)||pl.url;
       if(!source||typeof source==='string'&&!/^https?:\/\//i.test(source))throw vodError('Renove o acesso da lista no menu Listas.');
-      const xc=typeof source==='object'&&source.server;
+      const xc=typeof source==='object'&&(source.code||source.server);
+      if(xc&&!source.code)throw vodError('Renove a conta XC em Listas e informe o código de acesso.');
       let scoped=!!xc;
       if(!xc){try{const u=new URL(source);scoped=/\/get\.php$/i.test(u.pathname)&&u.searchParams.has('username')&&u.searchParams.has('password');}catch(_){}}
       const targeted=scoped&&['movie','series'].includes(scope);
@@ -1165,7 +1167,7 @@
         const match=old&&vodMatch(await cached.promise,old,scope==='series'?'series':'stream');
         if(!force||match&&vodSessionId(match.url)!==vodSessionId(old.url))return cached.promise;
       }
-      const body=xc?{...source,output:preferredXcOutput()}:{url:source};
+      const body=xc?{code:source.code,user:source.user,pass:source.pass,output:preferredXcOutput()}:{url:source};
       if(targeted)body.scope=scope;
       const route=targeted?'vod/renew':xc?'xc':'m3u';
       const promise=vodJson('https://lumiaplay-v40-homologacao.onrender.com/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},targeted?30000:45000).then(d=>{
@@ -2102,7 +2104,7 @@
             </div>
 
             <form onsubmit="handleAddNewPlaylistForm(event)" class="w-full min-w-0 space-y-2.5">
-              <input id="new-pl-name" data-default-focus="true" type="text" placeholder="Nome da Lista (ex: Minha Lista IPTV)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-bold text-sm border-2 border-white/20" />
+              ${addPlaylistMode !== 'xc' ? `<input id="new-pl-name" data-default-focus="true" type="text" placeholder="Nome da Lista (ex: Minha Lista IPTV)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-bold text-sm border-2 border-white/20" />` : ''}
 
               ${addPlaylistMode === 'm3u' ? `
                 <input id="new-pl-url" autocomplete="off" autocapitalize="none" spellcheck="false" type="url" placeholder="URL M3U / M3U8 (ex: https://iptv-org.github.io/iptv/countries/br.m3u)" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs md:text-sm border-2 border-white/20" />
@@ -2116,11 +2118,14 @@
               ` : addPlaylistMode === 'raw' ? `
                 <textarea id="new-pl-raw" rows="4" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;ABERTOS&quot;,Canal Teste HD&#10;https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/65 font-mono text-xs border-2 border-white/20"></textarea>
               ` : `
-                <input id="new-xc-url" type="url" placeholder="URL do Servidor (ex: http://servidor.com:8080)" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 font-mono text-xs border-2 border-white/20" />
+                <label for="new-xc-code" class="block text-sm font-medium">Código de acesso</label>
+                <input id="new-xc-code" data-default-focus="true" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required class="tv-focusable w-full px-4 py-2.5 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
                 <div class="grid grid-cols-2 gap-2.5">
-                  <input id="new-xc-user" type="text" placeholder="Usuário" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
-                  <input id="new-xc-pass" type="password" placeholder="Senha" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" />
+                  <div class="min-w-0"><label for="new-xc-user" class="block text-sm mb-1">Usuário</label><input id="new-xc-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Usuário" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" /></div>
+                  <div class="min-w-0"><label for="new-xc-pass" class="block text-sm mb-1">Senha</label><input id="new-xc-pass" type="password" autocomplete="current-password" placeholder="Senha" required class="tv-focusable w-full px-4 py-2 rounded-xl bg-white/15 text-white placeholder-white/75 text-sm border-2 border-white/20" /></div>
                 </div>
+                <button type="button" onclick="toggleXcPassword(this)" class="tv-focusable rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm" aria-pressed="false">Mostrar senha</button>
+                <p class="text-xs text-white/80">O servidor é identificado automaticamente pelo código de acesso.</p>
                 <button id="xc-check-button" type="button" onclick="checkXcAccount()" class="tv-focusable w-full py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm font-bold">Verificar conta XC</button>
                 <div id="xc-check-result" role="status" aria-live="polite" class="hidden text-xs rounded-xl bg-slate-950/70 p-3 whitespace-pre-line"></div>
               `}
@@ -2226,10 +2231,11 @@
       }
     }
 
-    async function checkXcAccount(){const server=document.getElementById('new-xc-url')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!server||!user||!pass){out.textContent='Preencha servidor, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
+    function toggleXcPassword(button){const field=document.getElementById('new-xc-pass');if(!field)return;const show=field.type==='password';field.type=show?'text':'password';button.textContent=show?'Ocultar senha':'Mostrar senha';button.setAttribute('aria-pressed',String(show));}
+    async function checkXcAccount(){const code=document.getElementById('new-xc-code')?.value.trim(),user=document.getElementById('new-xc-user')?.value.trim(),pass=document.getElementById('new-xc-pass')?.value;const b=document.getElementById('xc-check-button'),out=document.getElementById('xc-check-result');if(!b||!out)return;out.classList.remove('hidden');if(!/^\d{6}$/.test(code||'')||!user||!pass){out.textContent='Informe o código de acesso de 6 dígitos, usuário e senha.';return;}b.disabled=true;out.textContent='Verificando com o fornecedor…';try{const res=await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,user,pass})});const data=await res.json();if(!res.ok)throw Error(data.error||'Consulta indisponível');const status={active:'Ativa',expired:'Expirada',disabled:'Desativada',banned:'Bloqueada',unauthorized:'Não autorizada',unknown:'Não reconhecida'};const lines=['Conta: '+(status[data.status]||'Não verificada'),'Autorização: '+(data.authorized?'Confirmada':'Recusada')];if(data.expiresAt)lines.push('Vencimento: '+new Date(data.expiresAt).toLocaleString(currentLocale()));if(data.activeConnections!==null&&data.maxConnections!==null)lines.push('Conexões informadas pelo fornecedor: '+data.activeConnections+' / '+data.maxConnections);if(data.formats?.length)lines.push('Formatos permitidos: '+data.formats.join(', '));out.textContent=lines.join('\n');}catch(e){out.textContent='Não foi possível verificar: '+(e.message==='Failed to fetch'?'conexão indisponível':e.message);}finally{b.disabled=false;}}
     async function handleAddNewPlaylistForm(e) {
       e.preventDefault();
-      const name = document.getElementById('new-pl-name').value.trim() || 'Nova Lista M3U';
+      const name = addPlaylistMode==='xc'?(appState.playlists.find(p=>p.id===refreshingPlaylistId)?.name||'Conta XC'):(document.getElementById('new-pl-name')?.value.trim() || 'Nova Lista M3U');
       const statusEl = document.getElementById('m3u-loader-status');
       const submitBtn = document.getElementById('btn-submit-playlist');
 
@@ -2257,18 +2263,19 @@
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
           parsedItems=parseM3UText(result.playlist);
         } else if (addPlaylistMode === 'xc') {
-          const server = document.getElementById('new-xc-url').value.trim().replace(/\/+$/, '');
+          const code = document.getElementById('new-xc-code').value.trim();
+          if(!/^\d{6}$/.test(code))throw Error('Informe o código de acesso de 6 dígitos.');
           const user = document.getElementById('new-xc-user').value.trim();
           const pass = document.getElementById('new-xc-pass').value;
-          temporarySource={server,user,pass};
-          urlLabel=server;
+          temporarySource={code,user,pass};
+          urlLabel='';
           setLoaderStatus('Conectando à Conta XC pelo servidor seguro…');
-          const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,user,pass,output:preferredXcOutput()})});
+          const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,user,pass,output:preferredXcOutput()})});
           const result=await response.json();
           if(!response.ok || !result.playlist)throw Error(result.error||'Falha na Conta XC');
           parsedItems = parseM3UText(result.playlist);
           if(result.warnings?.length)showToast('Catálogo parcial: '+result.warnings.join(', ')+'. Fornecedor não disponibilizou todas as seções.','info');
-          urlLabel=server;
+          urlLabel='';
         }
 
         if (parsedItems.length === 0) {
