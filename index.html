@@ -1000,6 +1000,10 @@
     function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
     function streamFormatHint(raw){try{const u=new URL(raw),p=u.pathname.toLowerCase(),f=(u.searchParams.get('format')||u.searchParams.get('output')||'').toLowerCase();if(/\.m3u8?$/.test(p)||['hls','m3u8'].includes(f))return 'hls';if(/\.mpd$/.test(p)||f==='mpd')return 'dash';if(/\.flv$/.test(p)||f==='flv')return 'flv';if(/\.(mp4|m4v|mkv|webm|mov|avi|mp3|aac|m4a|ogg|ogv)$/.test(p)||['mp4','m4v','mkv','webm','mov','avi','mp3','aac','m4a','ogg','ogv'].includes(f))return 'file';if(/\.ts$/.test(p)||['ts','mpegts'].includes(f)||/\/live\/[^/]+\/[^/]+\/\d+$/.test(p))return 'ts';}catch(_){}return 'auto';}
     function streamEngineOrder(hint,mode,preference,supported){if(mode==='native')return ['native'];let order=hint==='dash'?['dash','native']:hint==='file'?['native']:hint==='hls'?(supported.nativeHls?['native','hls','ts']:['hls','native','ts']):hint==='ts'||hint==='flv'?['ts','native','hls']:['hls','ts','native'];if(hint==='auto'&&['hls','ts'].includes(preference))order=[preference,...order.filter(x=>x!==preference)];return order.filter(x=>x==='native'||!!supported[x]);}
+    async function readCatalogResponse(response){
+      try{const data=await response.json();if(!data||typeof data!=='object')throw Error('Resposta inválida');return data;}
+      catch(_){throw Error([502,503,504].includes(response.status)?'Servidor temporariamente indisponível (HTTP '+response.status+'). Tente novamente.':'A importação foi interrompida antes de terminar. Tente novamente.');}
+    }
     function importHttpError(status){const e=Error('Fornecedor retornou HTTP '+status);e.status=status;return e;}
     function directCatalogText(raw,base){if(!/^\s*\uFEFF?#EXTM3U/i.test(raw))throw Error('Lista M3U inválida');if(/^\s*#EXT-X-/im.test(raw))return '#EXTM3U\n#EXTINF:-1,Transmissão HLS\n'+base;let skipped=0;const lines=raw.split(/\r?\n/).map(line=>{const v=line.trim();if(!v||v.startsWith('#'))return line;try{const u=new URL(v,base);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.hash)return u.href;}catch(_){}skipped++;return '# URL omitida';});return {text:lines.join('\n'),skipped};}
     async function importDirectHttps(rawUrl){const u=new URL(rawUrl);if(u.protocol!=='https:'||u.username||u.password||u.hash)throw Error('A conexão direta requer uma URL HTTPS válida autorizada pelo fornecedor.');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);try{const response=await fetch(u.href,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});if(!response.ok)throw importHttpError(response.status);const max=24*1024*1024;if(Number(response.headers.get('content-length'))>max)throw Error('Lista direta excede o limite de 24 MB.');let raw;if(response.body?.getReader){const reader=response.body.getReader(),decoder=new TextDecoder();let total=0;const chunks=[];for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('Lista direta excede o limite de 24 MB.');}chunks.push(decoder.decode(value,{stream:true}));}raw=chunks.join('')+decoder.decode();}else{raw=await response.text();if(raw.length>max)throw Error('Lista direta excede o limite de 24 MB.');}const result=directCatalogText(raw,response.url||u.href);const items=parseM3UText(typeof result==='string'?result:result.text);if(!items.length)throw Error('Nenhuma transmissão HTTPS válida na lista.');return {items,skipped:result.skipped||0};}catch(e){if(e.name==='AbortError')throw Error('Tempo de resposta da conexão direta excedido.');if(e instanceof TypeError)throw Error('Conexão direta indisponível: confira HTTPS, CORS e redirecionamentos com o fornecedor.');throw e;}finally{clearTimeout(timer);}}
@@ -1009,7 +1013,7 @@
       if(xc&&!source.code)throw Error('Renove a conta XC em Listas e informe o código de acesso.');
       let payload=xc?{code:source.code,user:source.user,pass:source.pass,output:output||preferredXcOutput()}:{url:source};if(!xc&&output){const u=new URL(source);if(/\/get\.php$/i.test(u.pathname)&&['ts','mpegts','hls','m3u8'].includes(u.searchParams.get('output'))){u.searchParams.set('output',output);payload={url:u.href};}}
       const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/'+(xc?'xc':'m3u'), {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      const data=await response.json();
+      const data=await readCatalogResponse(response);
       if(!response.ok||!data.playlist)throw Error(data.error||'Falha ao atualizar transmissão');
       return parseM3UText(data.playlist);
     }
@@ -2259,9 +2263,10 @@
           temporarySource=urlLabel;
           setLoaderStatus('Importando lista pelo servidor seguro…');
           const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
-          const result=await response.json();
+          const result=await readCatalogResponse(response);
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
           parsedItems=parseM3UText(result.playlist);
+          if(result.warnings?.length)showToast('Catálogo parcial: '+result.warnings.join(', ')+'.','info');
         } else if (addPlaylistMode === 'xc') {
           const code = document.getElementById('new-xc-code').value.trim();
           if(!/^\d{6}$/.test(code))throw Error('Informe o código de acesso de 6 dígitos.');
@@ -2271,10 +2276,10 @@
           urlLabel='';
           setLoaderStatus('Conectando à Conta XC pelo servidor seguro…');
           const response = await fetch('https://lumiaplay-v40-homologacao.onrender.com/xc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,user,pass,output:preferredXcOutput()})});
-          const result=await response.json();
+          const result=await readCatalogResponse(response);
           if(!response.ok || !result.playlist)throw Error(result.error||'Falha na Conta XC');
           parsedItems = parseM3UText(result.playlist);
-          if(result.warnings?.length)showToast('Catálogo parcial: '+result.warnings.join(', ')+'. Fornecedor não disponibilizou todas as seções.','info');
+          if(result.warnings?.length)showToast('Catálogo parcial: '+result.warnings.join(', ')+'.','info');
           urlLabel='';
         }
 
