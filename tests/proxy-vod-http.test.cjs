@@ -43,7 +43,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
  const port=await listen(supplier),srcFile=path.resolve(__dirname,'../stream-proxy/server.cjs'),source=fs.readFileSync(srcFile,'utf8');
  const original="async function follow(raw,range,signal,accept){";
  assert(source.includes(original));assert(source.includes('.listen(process.env.PORT||10000);'));
- const injected=source.replace("const staging=require('./staging.cjs').createStaging({origin});","const staging=async()=>false;").replace(original,`async function follow(raw,range,signal,accept){
+ const injected=source.replace("const {resolveXcCode,XcCodeError}=require('./xc-code.cjs');", "const {resolveXcCode:checkCode,XcCodeError}=require('./xc-code.cjs'); const resolveXcCode=b=>checkCode(b,async (url,opt)=>JSON.parse(opt.body).code==='012345'?Response.json({ok:true,server:'https://fixture.example'}):new Response(null,{status:403}));").replace("const staging=require('./staging.cjs').createStaging({origin});","const staging=async()=>false;").replace(original,`async function follow(raw,range,signal,accept){
  const u=new URL(raw);if(u.origin!==${JSON.stringify(provider)})throw Error('Test fixture target not allowed');
  return new Promise((resolve,reject)=>{const req=http.get({hostname:'127.0.0.1',port:${port},path:u.pathname+u.search,signal,headers:{...(range?{Range:range}:{}),...(accept?{Accept:accept}:{})}},res=>resolve({req,res,u}));req.on('error',reject);});
  } async function originalFollow(raw,range,signal,accept){`).replace('http.createServer(async(req,res)=>','module.exports=http.createServer(async(req,res)=>').replace('.listen(process.env.PORT||10000);','.listen(0,"127.0.0.1");');
@@ -51,7 +51,10 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
  try{
    mod._compile(injected,srcFile);server=mod.exports;if(!server.listening)await new Promise(r=>server.once('listening',r));
    const base='http://127.0.0.1:'+server.address().port,headers={origin,'content-type':'application/json'};
-   const cat=await fetch(base+'/xc',{method:'POST',headers,body:JSON.stringify({server:provider,user:'fixture',pass:'fixture'})});assert.equal(cat.status,200);
+   const unsafe=await fetch(base+'/xc',{method:'POST',headers,body:JSON.stringify({server:provider,user:'fixture',pass:'fixture'})});assert.equal(unsafe.status,400);assert.equal(actions.length,0);
+   const blockedCode=await fetch(base+'/xc/check',{method:'POST',headers,body:JSON.stringify({code:'999999',user:'fixture',pass:'fixture'})});assert.equal(blockedCode.status,403);assert.equal(actions.length,0);
+   const verified=await fetch(base+'/xc/check',{method:'POST',headers,body:JSON.stringify({code:'012345',user:'fixture',pass:'fixture'})});assert.equal(verified.status,200);assert((await verified.json()).authorized);
+   const cat=await fetch(base+'/xc',{method:'POST',headers,body:JSON.stringify({code:'012345',user:'fixture',pass:'fixture'})});assert.equal(cat.status,200);
    const playlist=(await cat.json()).playlist.split('\n');const film=playlist.find(l=>l.includes('kind=filmes')),series=playlist.find(l=>l.includes('catalog=1'));
    assert(film&&series);const local=u=>{const x=new URL(u);return base+x.pathname+x.search;};
    // Same-origin GET in Chrome/TV may omit Origin (and old TVs omit Fetch Metadata).
@@ -89,7 +92,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    assert.match(seriesRenewed,/catalog=1/);assert(!seriesRenewed.includes('kind=filmes'));
    assert.deepEqual(actions,[null,'get_series_categories','get_series']);
    actions.length=0;
-   const movieRenew=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({server:provider,user:'fixture',pass:'fixture',scope:'movie'})});
+   const movieRenew=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({code:'012345',user:'fixture',pass:'fixture',scope:'movie'})});
    assert.equal(movieRenew.status,200);const movieRenewed=(await movieRenew.json()).playlist;
    assert.match(movieRenewed,/kind=filmes/);assert(!movieRenewed.includes('catalog=1'));
    assert.deepEqual(actions,[null,'get_vod_categories','get_vod_streams']);
