@@ -9,3 +9,5 @@ const html=fs.readFileSync(original,'utf8').replace(/<script\b([^>]*)>([\s\S]*?)
 });
 if(count<3)throw Error('Scripts do aplicativo não encontrados');
 fs.writeFileSync(output,html);console.log('Compatibilidade ES2017: '+count+' scripts processados');
+
+const managed=path.join(__dirname,'managed/client.js');if(fs.existsSync(managed))fs.writeFileSync(path.join(__dirname,'managed/client.compat.js'),esbuild.transformSync(fs.readFileSync(managed,'utf8'),{loader:'js',target:'es2017',legalComments:'none'}).code);
