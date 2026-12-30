@@ -44,6 +44,13 @@ function createStaging({origin,password,loginUser,loginPassword,fetcher=fetch,no
   try{
    const url=new URL(req.url,origin),p=url.pathname;
    if(p==='/health')return json(res,200,{ok:true,version:'V41',environment:'homologacao',cloud:'isolated',storage:store.mode});
+   const icons=new Map([['manifest.webmanifest','application/manifest+json'],['icon.svg','image/svg+xml'],['icon-32.png','image/png'],['icon-180.png','image/png'],['icon-192.png','image/png'],['icon-512.png','image/png'],['icon-maskable-512.png','image/png']]);
+   const iconName=p.startsWith('/app-icons/')?p.slice('/app-icons/'.length):'';
+   if(icons.has(iconName)&&(req.method==='GET'||req.method==='HEAD')){
+    const bytes=fs.readFileSync(path.join(__dirname,'app-icons',iconName));
+    res.writeHead(200,{'Content-Type':icons.get(iconName),'Content-Length':bytes.length,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
+    res.end(req.method==='HEAD'?undefined:bytes);return true;
+   }
    if(!same(req.headers.authorization,auth)){res.writeHead(401,{'WWW-Authenticate':'Basic realm="LumiaPlay homologacao"','Cache-Control':'no-store'});res.end('Acesso reservado aos proprietarios');return true}
    if(p==='/portal'&&req.method==='GET')return html(res,path.join(__dirname,'portal-stage.html'));
    if(p==='/adm/devices'&&req.method==='GET')return json(res,200,{devices:await cloud.summary(),storage:store.mode});
