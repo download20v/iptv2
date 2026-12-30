@@ -1,0 +1,29 @@
+body[data-managed=true] .home-main-card{background:linear-gradient(145deg,var(--managed-button),#16152caa)!important}/* The ADM theme may set text to white. Do not let it override dark labels
+   on opaque light controls, including focused/selected buttons. */
+body[data-managed=true] #app-main .tv-focusable:not(.bg-white):not(.bg-purple-100):not(.bg-amber-400):not(.bg-emerald-500):not(.cat-pill-active){color:var(--managed-text)}
+body[data-managed=true] button.bg-white,body[data-managed=true] a.bg-white,body[data-managed=true] [role="button"].bg-white,body[data-managed=true] .tv-focusable.bg-white{background-color:#fff;color:#111827!important}
+body[data-managed=true] button.bg-purple-100,body[data-managed=true] .tv-focusable.bg-purple-100{background-color:#f3e8ff;color:#111827!important}
+body[data-managed=true] button.bg-amber-400,body[data-managed=true] .tv-focusable.bg-amber-400{background-color:#fbbf24;color:#111827!important}
+body[data-managed=true] button.bg-emerald-500,body[data-managed=true] .tv-focusable.bg-emerald-500{background-color:#10b981;color:#111827!important}
+body[data-managed=true] .tv-focusable:focus{outline-color:var(--managed-accent)!important}body[data-managed-shape=square] .home-main-card{border-radius:4px}body[data-managed-shape=pill] .home-main-card{border-radius:999px}body[data-managed-size=compact] .home-main-card{max-width:125px}body[data-managed-size=large] .home-main-card{max-width:200px}body[data-managed-style=outline] .home-main-card{background:transparent!important;border:2px solid var(--managed-accent)}body[data-managed-style=solid] .home-main-card{background:var(--managed-button)!important}body[data-managed=true] #player-top-bar{background:linear-gradient(rgba(0,0,0,var(--managed-overlay,.9)),transparent)!important}body[data-show-title=false] #player-title,body[data-show-title=false] #player-badge,body[data-show-audio=false] #player-audio-track,body[data-show-video-options=false] #btn-player-options,body[data-show-skip=false] #player-prev-item,body[data-show-skip=false] #player-next-item{display:none!important}#managed-lock{position:fixed;inset:0;z-index:99999;background:#0b1328;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem;font-size:1.4rem;font-weight:bold}#managed-lock[hidden]{display:none}
+
+body[data-managed-wallpaper=true].galax-home-bg::before{display:none}
+body[data-managed-wallpaper=true] .festive-snow,body[data-managed-wallpaper=true] .festive-lights{display:none}
+body[data-managed-font=system]{font-family:system-ui,sans-serif}
+body[data-managed-font=serif]{font-family:Georgia,serif}
+body[data-managed-label=large] .home-main-card+span{font-size:1.25rem}
+body[data-managed-key=large] #footer-device-key,body[data-managed-key=large] #footer-mac-address{font-size:1.08em;font-weight:700}
+body[data-managed=true] #video-player-overlay input[type=range]{accent-color:var(--managed-player-accent)}
+body[data-managed-control=large] #video-player-overlay button{min-height:3rem;min-width:3rem}
+body[data-managed-control=compact] #video-player-overlay button{padding:.3rem}
+body[data-show-timeline=false] #player-progress-container{display:none!important}
+.managed-opening{position:fixed;inset:0;background:#070c17;z-index:99990;display:flex;align-items:center;justify-content:center}
+.managed-opening>img,.managed-opening>video{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+.managed-opening[data-effect=fade]{animation:managed-fade .5s ease-out}
+.managed-opening[data-effect=zoom]>:first-child{animation:managed-zoom .6s ease-out}
+.managed-opening[data-effect=slide]>:first-child{animation:managed-slide .6s ease-out}
+.managed-opening[data-effect=blur]>:first-child{animation:managed-blur .6s ease-out}
+.managed-opening[data-effect=rotate]>:first-child{animation:managed-rotate .6s ease-out}
+@keyframes managed-fade{from{opacity:0}to{opacity:1}}@keyframes managed-zoom{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}@keyframes managed-slide{from{transform:translateY(12%);opacity:0}to{transform:translateY(0);opacity:1}}@keyframes managed-blur{from{filter:blur(16px)}to{filter:blur(0)}}@keyframes managed-rotate{from{transform:rotate(-4deg) scale(.96);opacity:0}to{transform:none;opacity:1}}
+
+#managed-lock[hidden]{display:none!important}#managed-lock{position:fixed;inset:0;z-index:100001;background:#080c20f5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:white}#managed-lock button{border:1px solid #b6d0eb;padding:12px 20px;border-radius:12px;background:#23324d}.managed-pair-form input{width:100%;max-width:35rem;background:#10182c;color:white;border:1px solid #8496b9;border-radius:10px;padding:12px}.managed-pair-form button{border:1px solid #8496b9;padding:12px;border-radius:10px;background:#23324d}body[data-managed-wallpaper=true].galax-catalog-bg::before{display:none}body[data-managed=true] .home-main-card img{object-fit:contain;width:60%;height:60%}body[data-managed=true] .home-main-card+span{color:var(--managed-text)}#managed-clock{white-space:nowrap;padding-left:8px}@media(max-width:600px){#managed-clock{font-size:.7rem;padding-left:3px}}body[data-show-title=false] #player-title{visibility:hidden}body[data-show-audio=false] #btn-full-mute{display:none!important}body[data-show-video-options=false] #btn-player-options{display:none!important}
