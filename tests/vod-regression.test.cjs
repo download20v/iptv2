@@ -33,3 +33,20 @@ test('proxy origin error is distinguished from a provider refusal',async()=>{
  let error;const h=c.attachLegacyVodStream(v,addr(),()=>{},e=>error=e);await tick();
  assert.match(error,/Origem do aplicativo não autorizada/);assert.doesNotMatch(error,/Fornecedor/);assert.equal(v.calls,1);h.destroy();
 });
+test('concurrent expired series share one targeted import; cached new session rescues another stale item',async()=>{
+ const {c,pl}=setup();pl.url='https://fixture.example/get.php?username=fixture&password=fixture';
+ const first={id:'one',type:'series',name:'One',url:addr('series')},second={id:'two',type:'series',name:'Two',url:addr('series',id,'d'.repeat(48))};
+ const fresh=[{...first,url:addr('series',newid)},{...second,url:addr('series',newid,'d'.repeat(48))}];
+ let calls=0,release;c.fetch=async(url,o)=>{assert.equal(url,base+'/vod/renew');assert.equal(JSON.parse(o.body).scope,'series');calls++;await new Promise(r=>release=r);return response({playlist:JSON.stringify(fresh)});};
+ const p=c.refreshVodItems(pl,true,first,'series'),q=c.refreshVodItems(pl,true,second,'series');
+ await tick();assert.equal(calls,1);release();await Promise.all([p,q]);
+ await c.refreshVodItems(pl,true,second,'series');assert.equal(calls,1);
+});
+test('known expired movie session renews before touching media player',async()=>{
+ const old={type:'filmes',name:'Filme',category:'FILMES',url:addr()},fresh={...old,url:addr('stream',newid)};
+ const {c,pl}=setup({liveSessionInfo:async()=>({status:410})});pl.url='https://fixture.example/get.php?username=fixture&password=fixture';
+ let calls=0,played=[];c.fetch=async(url,o)=>{assert.equal(url,base+'/vod/renew');assert.equal(JSON.parse(o.body).scope,'movie');calls++;return response({playlist:JSON.stringify([fresh])});};
+ c.attachLegacyVodStream=(v,u)=>{played.push(u);return {destroy(){}};};
+ const h=c.attachVodPlayback({isConnected:true},old,pl,()=>{},assert.fail);
+ await tick();await tick();assert.deepEqual(played,[fresh.url]);assert.equal(calls,1);h.destroy();
+});

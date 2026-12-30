@@ -6,7 +6,7 @@ const listen=s=>new Promise(resolve=>s.listen(0,'127.0.0.1',()=>resolve(s.addres
 test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, supplier denial',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumia-vod-')),file=path.join(dir,'clip.mp4');
  const gen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',file]);assert.equal(gen.status,0,String(gen.stderr));
- const bytes=fs.readFileSync(file);let deny=false;
+ const bytes=fs.readFileSync(file);let deny=false;const actions=[];
  const tsFile=path.join(dir,'clip.ts');const tsGen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-f','mpegts',tsFile]);assert.equal(tsGen.status,0);const ts=fs.readFileSync(tsFile);
 
  const supplier=http.createServer((req,res)=>{
@@ -16,7 +16,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    if(u.pathname==='/clip.ts')return res.writeHead(200,{'content-type':'video/mp2t','content-length':ts.length}).end(ts);
    if(u.pathname==='/get.php')return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:3,\nseg.ts');
    if(u.pathname==='/player_api.php'){
-     const action=u.searchParams.get('action');let data;
+     const action=u.searchParams.get('action');actions.push(action);let data;
      if(!action)data={user_info:{auth:1,status:'Active'}};
      else if(action.endsWith('_categories'))data=[{category_id:1,category_name:action.includes('series')?'SÉRIES':action.includes('vod')?'FILMES':'CANAIS'}];
      else if(action==='get_live_streams')data=[{stream_id:1,name:'Canal demo',category_id:1}];
@@ -73,6 +73,18 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    const channel=await fetch(local(urls[1]),{headers});assert.equal(channel.status,200);assert.deepEqual(Buffer.from(await channel.arrayBuffer()),ts);
    const tsProbe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json','pipe:0'],{input:ts});assert.equal(tsProbe.status,0);assert.equal(JSON.parse(tsProbe.stdout).streams[0].codec_name,'h264');
    const lost=local(series).replace(/\/series\/[a-f0-9]{48}\//,'/series/'+'f'.repeat(48)+'/');assert.equal((await fetch(lost,{headers})).status,410);
+   // Targeted recovery must query only the selected authenticated catalogue.
+   actions.length=0;
+   const seriesRenew=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({url:provider+'/get.php?username=fixture&password=fixture',scope:'series'})});
+   assert.equal(seriesRenew.status,200);const seriesRenewed=(await seriesRenew.json()).playlist;
+   assert.match(seriesRenewed,/catalog=1/);assert(!seriesRenewed.includes('kind=filmes'));
+   assert.deepEqual(actions,[null,'get_series_categories','get_series']);
+   actions.length=0;
+   const movieRenew=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({server:provider,user:'fixture',pass:'fixture',scope:'movie'})});
+   assert.equal(movieRenew.status,200);const movieRenewed=(await movieRenew.json()).playlist;
+   assert.match(movieRenewed,/kind=filmes/);assert(!movieRenewed.includes('catalog=1'));
+   assert.deepEqual(actions,[null,'get_vod_categories','get_vod_streams']);
+   assert.equal((await fetch(base+'/vod/renew',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,403);
    const diagnostic=local(film).replace('/stream/','/stream-status/').split('?')[0];
    const info=await fetch(diagnostic);assert.equal(info.status,200);assert.equal((await info.json()).media.format,'mp4');
    for(const headers of [{origin:'https://foreign.example'},{'sec-fetch-site':'cross-site'}])assert.equal((await fetch(diagnostic,{headers})).status,403);

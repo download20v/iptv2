@@ -1,0 +1,8 @@
+V41.2 - Renovação de VOD e controle de importações
+Base: da7af6d7157478a79d1878369515e75a1f804ceb
+- Renova somente o catálogo de filmes ou séries para fontes XC autorizadas.
+- Evita importações simultâneas pesadas; reúne solicitações de renovação da mesma lista/categoria e reutiliza sessão atual recente.
+- Consulta expiração antes de abrir mídia VOD; conserva a identidade e lista local.
+- Libera mídia anterior ao abrir VOD; logs seguros para consultas de episódios e falhas reais do fornecedor.
+- Não contorna HTTP 403/401/429 imposto pelo fornecedor. Nenhuma alteração no design, listas, produção, banco ou plano de hospedagem.
+- Testes locais: 18 aprovados. Filmes, episódios e canais com mídia de laboratório; não confirma conteúdo comercial do fornecedor.

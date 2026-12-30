@@ -1143,23 +1143,36 @@
       const named=list.filter(x=>x.name===old.name&&x.category===old.category);
       return named.length===1?named[0]:null;
     }
-    async function refreshVodItems(pl,force=false){
+    function vodSessionId(raw){try{const u=new URL(raw);return /^\/(stream|series)\/([a-f0-9]{48})\/[a-f0-9]{48}$/.exec(u.pathname)?.[2]||'';}catch(_){return '';}}
+    async function refreshVodItems(pl,force=false,old=null,scope=null){
       if(!pl||pl.direct)throw vodError('Renove a lista autorizada para reproduzir.');
       const source=temporaryPlaylistSources.get(pl.id)||pl.url;
       if(!source||typeof source==='string'&&!/^https?:\/\//i.test(source))throw vodError('Renove o acesso da lista no menu Listas.');
-      const key='vod-catalog:'+pl.id;
+      const xc=typeof source==='object'&&source.server;
+      let scoped=!!xc;
+      if(!xc){try{const u=new URL(source);scoped=/\/get\.php$/i.test(u.pathname)&&u.searchParams.has('username')&&u.searchParams.has('password');}catch(_){}}
+      const targeted=scoped&&['movie','series'].includes(scope);
+      const key='vod-catalog:'+pl.id+':'+(targeted?scope:'all');
       let cached=playbackImports.get(key);
-      if(force||!cached||Date.now()-cached.time>120000){
-        const xc=typeof source==='object'&&source.server;
-        const body=xc?{...source,output:preferredXcOutput()}:{url:source};
-        const promise=vodJson('https://lumiaplay-v40-homologacao.onrender.com/'+(xc?'xc':'m3u'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},45000).then(d=>{
-          if(!d.playlist)throw vodError('Catálogo atualizado indisponível.');
-          return parseM3UText(d.playlist);
-        });
-        cached={time:Date.now(),promise};playbackImports.set(key,cached);
-        promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
+      // Share in-flight renewal, even with forced requests. A fresh catalogue with a
+      // different session can also recover another stale item without reimporting.
+      if(cached?.pending)return cached.promise;
+      if(cached&&Date.now()-cached.time<120000){
+        const match=old&&vodMatch(await cached.promise,old,scope==='series'?'series':'stream');
+        if(!force||match&&vodSessionId(match.url)!==vodSessionId(old.url))return cached.promise;
       }
-      return cached.promise;
+      const body=xc?{...source,output:preferredXcOutput()}:{url:source};
+      if(targeted)body.scope=scope;
+      const route=targeted?'vod/renew':xc?'xc':'m3u';
+      const promise=vodJson('https://lumiaplay-v40-homologacao.onrender.com/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},targeted?30000:45000).then(d=>{
+        if(!d.playlist)throw vodError('Catálogo atualizado indisponível.');
+        const items=parseM3UText(d.playlist);
+        if(!items.length)throw vodError('Catálogo atualizado vazio.');
+        return items;
+      });
+      cached={time:Date.now(),promise,pending:true};playbackImports.set(key,cached);
+      promise.then(()=>{cached.pending=false;cached.time=Date.now();},()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});
+      return promise;
     }
     async function vodCloudAddress(pl,item,force=false){
       const key='vod-cloud:'+pl.id;let cached=playbackImports.get(key);
@@ -1191,13 +1204,18 @@
           if(!match)throw vodError('Episódio não encontrado na lista atualizada.');
           item.url=match.url;return match.url;
         }
-        const match=vodMatch(await refreshVodItems(pl,true),item);
+        const match=vodMatch(await refreshVodItems(pl,true,item,item.type==='filmes'?'movie':null),item);
         if(!match)throw vodError('Conteúdo não encontrado na lista atualizada.');
         item.url=match.url;return match.url;
       }
       async function start(force=false){
-        const token=++starting;const url=await address(force);
+        const token=++starting;let url=await address(force);
         if(!active()||token!==starting)return;
+        if(!force&&!pl?.direct&&vodProxyKey(url)){
+          const info=await liveSessionInfo(url);
+          if(!active()||token!==starting)return;
+          if(info?.status===410){renewed=true;url=await address(true);if(!active()||token!==starting)return;}
+        }
         engine=attachLegacyVodStream(video,url,()=>{if(active()&&token===starting)onReady?.();},reason=>{
           if(!active()||token!==starting)return;
           if(!renewed&&!pl?.direct&&/HTTP\s*410\b/.test(String(reason))){
@@ -1868,7 +1886,7 @@
     async function fetchSeriesEpisodes(item,pl,force=false){
       if(!isSeriesCatalog(item))throw vodError('Catálogo de série inválido.');
       async function renew(){
-        const updated=vodMatch(await refreshVodItems(pl,true),item,'series');
+        const updated=vodMatch(await refreshVodItems(pl,true,item,'series'),item,'series');
         if(!updated||!isSeriesCatalog(updated))throw vodError('Série indisponível na lista atualizada.');
         item.url=updated.url;
       }
@@ -2754,6 +2772,7 @@
       }
 
       const video = document.getElementById('tv-video-element');
+      if(item.type!=='canais'){video.pause();video.removeAttribute('src');video.load();}
       video.controls=item.type!=='canais';
       showPlayerChrome();
       video.muted = false;video.volume=1;
