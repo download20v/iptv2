@@ -1221,7 +1221,7 @@
           if(!renewed&&!pl?.direct&&/HTTP\s*410\b/.test(String(reason))){
             renewed=true;engine?.destroy();engine=null;start(true).catch(fail);
           }else fail(vodError(reason));
-        });
+        },{movie:item.type==='filmes'});
       }
       start().catch(fail);return {destroy(){stopped=true;starting++;engine?.destroy();}};
     }
@@ -1229,10 +1229,11 @@
       const live=videoEl&&(videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais');
       return live?attachLiveStream(videoEl,url,onReady,onError):attachLegacyVodStream(videoEl,url,onReady,onError);
     }
-    function attachLegacyVodStream(video,raw,onReady,onError){
+    function attachLegacyVodStream(video,raw,onReady,onError,options={}){
       if(!video||!raw)return null;
       let url;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.hash||(location.protocol==='https:'&&u.protocol==='http:'))throw Error();url=u.href;}catch(_){onError?.('URL de reprodução inválida ou HTTP sem proxy HTTPS.');return null;}
       const hint=streamFormatHint(url),supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined'};
+      const movie=!!options.movie,proxyMovie=movie&&!!vodProxyKey(url);video._movieCompatibility=false;
       const plan=kind=>tvPrefs.vodPlayer==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls']:['hls','native']):kind==='ts'||kind==='flv'?['ts','native']:kind==='dash'?['dash','native']:['native'];
       let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
       const prompt=document.getElementById('full-start-audio');
@@ -1251,17 +1252,19 @@
       async function fail(reason,status=0){
         if(disposed||finished||waiting)return;waiting=true;clean();const token=epoch;
         const access=[401,403,404,410,429,512];
-        if(access.includes(Number(status))){waiting=false;finish(Number(status)===410?'Sessão expirada (HTTP 410)':'Fornecedor retornou HTTP '+status);return;}
+        if(access.includes(Number(status))){waiting=false;finish(Number(status)===410?'Sessão expirada (HTTP 410)':movie&&Number(status)===403?'Fornecedor recusou acesso ao filme (HTTP 403). Verifique a autorização de filmes com o fornecedor.':'Fornecedor retornou HTTP '+status);return;}
         // Native media errors do not expose HTTP status. Query only the existing authorized capability.
         const info=await liveSessionInfo(url);if(disposed||finished||epoch!==token)return;
         const recent=info?.failure&&Date.now()-info.failure.at<120000?info.failure:null;
         const code=Number(info?.status||recent?.status);
-        if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':info?.code==='INVALID_ORIGIN'?'Origem do aplicativo não autorizada (HTTP 403)':recent?.message||('Acesso à mídia recusado (HTTP '+code+')'));return;}
+        if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':info?.code==='INVALID_ORIGIN'?'Origem do aplicativo não autorizada (HTTP 403)':movie&&code===403?'Fornecedor recusou acesso ao filme (HTTP 403). Verifique a autorização de filmes com o fornecedor.':recent?.message||('Acesso à mídia recusado (HTTP '+code+')'));return;}
         if(recent?.message&&/não vídeo|documento/i.test(recent.message)){waiting=false;finish(recent.message);return;}
         const detected=info?.media?.format;
         const actual={m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file'}[detected];
         if(actual){actualHint=actual;queue=[...new Set([...plan(actual),...queue])].filter(k=>!attempted.has(k)&&(k==='native'||supported[k]));}
         if(hint==='auto'&&!actual&&!queue.length&&tvPrefs.vodPlayer!=='native')queue=['hls','ts','dash'].filter(k=>supported[k]&&!attempted.has(k));
+        const mkvHint=new URL(url).searchParams.get('format')==='mkv';
+        if(proxyMovie&&tvPrefs.vodPlayer!=='native'&&!attempted.has('movieCompat')&&info&&!recent&&((detected==='mkv')||(!detected&&mkvHint))&&/codec|decodifica|formato/i.test(reason))queue=['movieCompat',...queue];
         waiting=false;if(!queue.length){finish(recent?.message||reason);return;}start();
       }
       function start(){
@@ -1286,6 +1289,10 @@
           }else if(kind==='dash'){
             const p=dashjs.MediaPlayer().create();engine={destroy:()=>p.reset()};
             p.on(dashjs.MediaPlayer.events.ERROR,e=>{if(valid())fail('DASH: erro de reprodução',e?.error?.data?.response?.status);});p.initialize(video,url,false);
+          }else if(kind==='movieCompat'){
+            const converted=new URL(url);converted.searchParams.set('movieCompat','1');video._movieCompatibility=true;
+            // Allow the previous media request to close before starting the new one.
+            setTimeout(()=>{if(valid()){video.src=converted.href;video.load();play();}},350);
           }else{video.src=url;video.load();play();}
         }catch(_){if(valid())fail('Mecanismo de reprodução indisponível');}
       }
@@ -2789,7 +2796,7 @@
       fullHls = attachStreamToVideo(
         video,
         item.url,
-        () => {if(uiEpoch!==fullPlayerUiEpoch)return;loading.classList.add('hidden');fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;showPlayerChrome();},
+        () => {if(uiEpoch!==fullPlayerUiEpoch)return;loading.classList.add('hidden');fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;showPlayerChrome();if(item.type==='filmes'&&video._movieCompatibility)showToast('Modo compatível de filmes ativo. Avanço no vídeo pode não estar disponível.','info');},
         (reason) => {
           if(uiEpoch!==fullPlayerUiEpoch)return;
           loading.classList.add('hidden');

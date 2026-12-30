@@ -5,8 +5,9 @@ const origin='https://lumiaplay-v40-homologacao.onrender.com',provider='https://
 const listen=s=>new Promise(resolve=>s.listen(0,'127.0.0.1',()=>resolve(s.address().port)));
 test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, supplier denial',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumia-vod-')),file=path.join(dir,'clip.mp4');
- const gen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',file]);assert.equal(gen.status,0,String(gen.stderr));
+ const gen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',file]);assert.equal(gen.status,0,String(gen.stderr));
  const bytes=fs.readFileSync(file);let deny=false;const actions=[];
+ const mkvFile=path.join(dir,'clip.mkv');const mkvGen=spawnSync('ffmpeg',['-loglevel','error','-i',file,'-c','copy',mkvFile]);assert.equal(mkvGen.status,0,String(mkvGen.stderr));const mkv=fs.readFileSync(mkvFile);
  const tsFile=path.join(dir,'clip.ts');const tsGen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-f','mpegts',tsFile]);assert.equal(tsGen.status,0);const ts=fs.readFileSync(tsFile);
 
  const supplier=http.createServer((req,res)=>{
@@ -20,7 +21,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
      if(!action)data={user_info:{auth:1,status:'Active'}};
      else if(action.endsWith('_categories'))data=[{category_id:1,category_name:action.includes('series')?'SÉRIES':action.includes('vod')?'FILMES':'CANAIS'}];
      else if(action==='get_live_streams')data=[{stream_id:1,name:'Canal demo',category_id:1}];
-     else if(action==='get_vod_streams')data=[{stream_id:2,name:'Filme demo',category_id:1,container_extension:'mp4'}];
+     else if(action==='get_vod_streams')data=[{stream_id:2,name:'Filme demo',category_id:1,container_extension:'mp4'},{stream_id:4,name:'Filme MKV demo',category_id:1,container_extension:'mkv'}];
      else if(action==='get_series')data=[{series_id:3,name:'Série demo',category_id:1}];
      else if(action==='get_series_info'){
        if(deny)return res.writeHead(403,{'content-type':'text/plain'}).end('Access denied');
@@ -30,6 +31,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    }
    if(u.pathname.startsWith('/movie/')||u.pathname.startsWith('/series/')){
      if(deny)return res.writeHead(403,{'content-type':'text/plain'}).end('Access denied');
+     if(u.pathname.endsWith('/4.mkv'))return res.writeHead(200,{'content-type':'video/x-matroska','content-length':mkv.length}).end(mkv);
      const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
      const start=range?Number(range[1]):0,end=range&&range[2]?Math.min(Number(range[2]),bytes.length-1):bytes.length-1;
      const headers={'content-type':'video/mp4','content-length':end-start+1,'accept-ranges':'bytes'};
@@ -66,6 +68,13 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
      const full=await fetch(local(link),{headers});assert.equal(full.status,200);const content=Buffer.from(await full.arrayBuffer());assert.deepEqual(content,bytes);
      const probe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height','-of','json','-i','pipe:0'],{input:content});assert.equal(probe.status,0);assert.equal(JSON.parse(probe.stdout).streams[0].codec_name,'h264');
    }
+   const mkvMovie=playlist.find(l=>l.includes('format=mkv')&&l.includes('kind=filmes'));assert(mkvMovie);
+   const converted=await fetch(local(mkvMovie)+'&movieCompat=1',{headers:{...headers,Range:'bytes=0-'}});
+   assert.equal(converted.status,200);assert.equal(converted.headers.get('content-type'),'video/mp4');assert.equal(converted.headers.get('accept-ranges'),'none');
+   const remuxed=Buffer.from(await converted.arrayBuffer());assert(remuxed.length>0);
+   const checked=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json','-i','pipe:0'],{input:remuxed});assert.equal(checked.status,0,String(checked.stderr));assert.deepEqual(JSON.parse(checked.stdout).streams.map(x=>x.codec_name),['h264','aac']);
+   assert.equal((await fetch(local(episodes.split('\n').find(l=>l.startsWith('https:')))+'&movieCompat=1',{headers})).status,400);
+   assert.equal((await fetch(local(mkvMovie)+'&movieCompat=1',{headers:{...headers,Range:'bytes=10-'}})).status,416);
    const channelList=await fetch(base+'/m3u',{method:'POST',headers,body:JSON.stringify({url:provider+'/catalog.m3u'})});assert.equal(channelList.status,200);
    const urls=(await channelList.json()).playlist.split('\n').filter(l=>l.startsWith('https:'));assert.equal(urls.length,2);
    const hls=await fetch(local(urls[0]),{headers});assert.equal(hls.status,200);const manifest=await hls.text();assert.match(manifest,/#EXTM3U/);const segment=manifest.split('\n').find(l=>l.startsWith('/stream/'));assert(segment);
@@ -91,6 +100,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    deny=true;
    const blocked=await fetch(local(series));assert.equal(blocked.status,403);assert.equal((await blocked.json()).error,'Fornecedor retornou HTTP 403');
    assert.equal((await fetch(local(film),{headers})).status,403);
+   assert.equal((await fetch(local(mkvMovie)+'&movieCompat=1',{headers})).status,403);
    const deniedInfo=await fetch(diagnostic);assert.equal(deniedInfo.status,200);assert.equal((await deniedInfo.json()).failure.status,403);
  }finally{server?.closeAllConnections();server?.close();supplier.closeAllConnections();supplier.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

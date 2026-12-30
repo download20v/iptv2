@@ -1,0 +1,6 @@
+V41.4 – Player automático de filmes (isolado)
+Base: ef98612704c8ee2bcd97dfefbe1108c4d3e14a6e
+- Mantém player nativo, HLS, MPEG-TS e DASH. Somente filmes podem tentar modo MKV H.264 para MP4 fragmentado e áudio AAC por FFmpeg, no caso de falha de decodificação e acesso autorizado.
+- Não recodifica vídeo, utiliza um conversor por servidor, sem serviços novos, sem acesso a origem externa arbitrária. O modo compatível não garante avanço/retomada; não é conversor universal de codecs.
+- Não tenta contornar HTTP 403 do fornecedor, mostra mensagem específica. Logs reais da homologação confirmaram recusa de mídia antes do player.
+- Testes locais: 21 aprovados, incluindo MP4 Range, MKV H.264/AAC remux, rejeição 403, séries e canais HLS/TS. Sem validação física de Smart TV ou reprodução de filme comercial.

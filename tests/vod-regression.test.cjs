@@ -50,3 +50,17 @@ test('known expired movie session renews before touching media player',async()=>
  const h=c.attachVodPlayback({isConnected:true},old,pl,()=>{},assert.fail);
  await tick();await tick();assert.deepEqual(played,[fresh.url]);assert.equal(calls,1);h.destroy();
 });
+test('movie MKV auto mode uses one lightweight compatibility fallback on codec error',async()=>{
+ const {c}=setup({liveSessionInfo:async()=>({media:{format:'mkv'}}),setTimeout});
+ const url=base+'/stream/'+id+'/'+key+'?format=mkv&kind=filmes';
+ let played=[],ready=0,error;
+ const v=new Video(video=>{played.push(video.src);if(played.length===1)return Promise.reject(Object.assign(Error(),{name:'NotSupportedError'}));video.paused=false;video.dispatchEvent(new Event('playing'));return Promise.resolve();});
+ const h=c.attachLegacyVodStream(v,url,()=>ready++,e=>error=e,{movie:true});await new Promise(r=>setTimeout(r,420));
+ assert.equal(played.length,2);assert.equal(new URL(played[1]).searchParams.get('movieCompat'),'1');assert.equal(ready,1);assert.equal(error,undefined);h.destroy();
+});
+test('film HTTP 403 does not trigger fallback or additional provider attempts',async()=>{
+ const {c}=setup({liveSessionInfo:async()=>({media:{format:'mkv'},failure:{status:403,message:'Fornecedor retornou HTTP 403',at:Date.now()}})});
+ const v=new Video(()=>Promise.reject(Object.assign(Error(),{name:'NotSupportedError'})));let error;
+ const h=c.attachLegacyVodStream(v,base+'/stream/'+id+'/'+key+'?format=mkv&kind=filmes',()=>{},e=>error=e,{movie:true});
+ await tick();assert.match(error,/Fornecedor recusou acesso ao filme \(HTTP 403\)/);assert.equal(v.calls,1);h.destroy();
+});
