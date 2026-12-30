@@ -432,6 +432,8 @@
     #tv-video-element[data-lumia-aspect="standard"]{position:absolute;top:50%;left:50%;width:min(100vw,133.3333vh);height:min(100vh,75vw);transform:translate(-50%,-50%);object-fit:fill!important}
     @media(max-width:700px){#player-options{top:7rem;max-height:calc(100% - 8rem)}#player-top-bar{flex-wrap:wrap;gap:.3rem}#player-top-bar>div:last-child{flex-wrap:wrap}}
   </style>
+  <link rel="stylesheet" href="/managed/style.css">
+  <script src="/managed/client.js"></script>
 </head>
 <body class="galax-home-bg w-screen h-screen flex flex-col justify-between overflow-hidden">
   <div id="lumia-splash" role="status" aria-label="LumiaPlay carregando"><img alt="LumiaPlay" src="data:image/webp;base64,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"></div>
@@ -503,6 +505,7 @@
   </header>
 
   <!-- Área Central Dinâmica -->
+  <section id="managed-lock" hidden role="alertdialog" aria-label="Controle administrativo"><h2 class="text-2xl font-bold">LumiaPlay</h2><p id="managed-lock-message"></p><button class="tv-focusable" onclick="managedController?.poll()">Verificar conexão</button><div id="managed-lock-pair"></div></section>
   <main id="app-main" class="relative z-10 flex-1 w-full flex flex-col justify-between overflow-hidden"></main>
 
 
@@ -907,6 +910,83 @@
       }, 3400);
     }
 
+    let managedConfig=null,managedController=null,managedPersonal=[],managedGeneral=null,managedPortalBusy=false,managedPortalRevision=null;
+    let managedPortalEnabled=localStorage.getItem('lumia-managed-portal-v43')==='true';
+    function managedPref(key,fallback){return window.LumiaManaged?window.LumiaManaged.pref(managedConfig,key,fallback):fallback;}
+    function managedLocked(){return !!managedController?.locked;}
+    function managedMenu(){if(currentScreen==='home'&&managedConfig&&window.LumiaManaged)window.LumiaManaged.menu(managedConfig,document.getElementById('app-main'),target=>{if(target==='Listas')navigateTo('lists');else if(target==='Ajustes')navigateTo('settings');else if(target==='Avisos')openNotifications();else navigateTo('catalog',{catalogType:({'Canais':'canais','Filmes':'filmes','Séries':'series'})[target]});});}
+    function managedStatus(text){document.querySelectorAll('[data-managed-status]').forEach(node=>node.textContent=text);}
+    function managedStop(){
+      cancelLivePreviewFocus();
+      const overlay=document.getElementById('video-player-overlay');
+      if(overlay&&!overlay.classList.contains('hidden'))closePlayer();
+      if(miniHls){miniHls.destroy();miniHls=null;}
+      const mini=document.getElementById('epg-mini-player');if(mini){mini.pause();mini.removeAttribute('src');mini.load();}
+    }
+    function managedRenderPair(parent){
+      const section=document.createElement('section');section.className='settings-info-group';
+      const heading=document.createElement('h2');heading.textContent='Gerenciamento pelo ADM';section.appendChild(heading);
+      const status=document.createElement('p');status.dataset.managedStatus='true';status.setAttribute('role','status');status.textContent=managedController?.state||'Integração indisponível';section.appendChild(status);
+      const form=document.createElement('form');form.className='managed-pair-form';form.className='managed-pair-form flex flex-col gap-2 mt-3';
+      const note=document.createElement('p');note.className='text-sm';note.textContent='Cadastre este aparelho no painel ADM e informe o código temporário de vínculo. Não é o código XC.';form.appendChild(note);
+      const input=document.createElement('input');input.type='password';input.autocomplete='off';input.maxLength=32;input.placeholder='Código de vínculo (32 caracteres)';input.className='tv-focusable';input.required=true;form.appendChild(input);
+      const btn=document.createElement('button');btn.type='submit';btn.className='tv-focusable';btn.textContent=managedController?.linked?'Vincular novamente':'Vincular aparelho';form.appendChild(btn);
+      form.onsubmit=async e=>{e.preventDefault();btn.disabled=true;try{if(!managedController)throw Error('Integração indisponível');await managedController.pair(input.value);input.value='';showToast('Vínculo cadastrado. Aguardando confirmação do ADM.','info');}catch(err){showToast(err.message,'error');}finally{btn.disabled=false;}};
+      section.appendChild(form);const sync=document.createElement('button');sync.className='tv-focusable mt-3 p-3 border rounded-xl';sync.textContent='Sincronizar configurações do ADM';sync.onclick=()=>managedController?.poll();section.appendChild(sync);parent.appendChild(section);
+    }
+    function managedPaintNotifications(){const data=managedGeneral&&managedGeneral.managed?managedGeneral.notifications:notificationFallback;notifications=normalizeNotifications({version:1,notifications:[...managedPersonal,...data]});paintNotifications();}
+    async function initializeManaged(){
+      if(!window.LumiaManaged)return;
+      managedController=window.LumiaManaged.create({
+        viewport:()=>innerWidth+'x'+innerHeight,
+        update:async c=>{const previous=managedConfig;const apply=()=>{if(!managedConfig)window.LumiaManaged.clearStyle();applyTvPrefs();if(currentScreen==='home'){renderHomeScreen(document.getElementById('app-main'));managedMenu();renderHomeHighlights();}updateFooterVisibility();};try{managedConfig=c;apply();if(currentScreen==='home')window.LumiaManaged.opening(c);}catch(e){managedConfig=previous;apply();throw e;}},
+        status:managedStatus,
+        lock:async reason=>{const dialog=document.getElementById('managed-lock'),target=document.getElementById('managed-lock-message'),pair=document.getElementById('managed-lock-pair');if(reason){managedStop();if(currentScreen==='catalog')navigateTo('home');target.textContent=reason;dialog.hidden=false;document.getElementById('app-main').setAttribute('inert','');document.getElementById('app-header').setAttribute('inert','');pair.textContent='';managedRenderPair(pair);setFocusedElement(dialog.querySelector('button'));}else{dialog.hidden=true;pair.textContent='';document.getElementById('app-main').removeAttribute('inert');document.getElementById('app-header').removeAttribute('inert');}},
+        stop:async()=>{managedStop();if(currentScreen==='catalog')navigateTo('home');},
+        sync:async()=>{const ok=await syncActivePlaylist(true);if(managedPortalEnabled)await syncManagedPortal();return ok;},
+        personal:(items,entitlement)=>{managedPersonal=items;appState.licenseStatus=entitlement?({'active':'Ativa','pending':'Homologação · licença pendente','expired':'Homologação · licença vencida','suspended':'Homologação · licença suspensa','blocked':'Bloqueado','unverified':'Não verificado'})[entitlement.status]||'Não verificado':appState.licenseStatus;const footer=document.getElementById('footer-license-status');if(footer)footer.textContent=appState.licenseStatus;managedPaintNotifications();}
+      });
+      managedController.start();setInterval(()=>{if(managedConfig&&managedConfig.clock){const el=document.getElementById('managed-clock');if(el)el.textContent=new Date().toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit'});}},30000);
+    }
+    async function syncManagedPortal(){
+      if(!managedController||!managedPortalEnabled||managedPortalBusy||managedLocked()||cloudSyncBusy||document.hidden||!['home','lists','add-playlist'].includes(currentScreen)||!document.getElementById('video-player-overlay').classList.contains('hidden'))return false;
+      managedPortalBusy=true;
+      try{
+        const identity={mac_address:appState.macAddress,device_key:appState.deviceKey};
+        const revision=await managedController.request('/isolado/nuvem/portal/revision',identity);
+        if(Number(revision.revision)===managedPortalRevision)return true;
+        const data=await managedController.request('/isolado/nuvem/sync',identity);
+        if(!data.success||!Array.isArray(data.playlists))throw Error('Portal indisponível');
+        let complete=true,changed=false;
+        for(const remote of data.playlists){
+          if(!remote||typeof remote.id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(remote.id)||typeof remote.payload!=='string')continue;
+          // XC exige código no aplicativo; o portal legado guarda somente a URL.
+          if(remote.type==='xc'){continue;}
+          const id='managed-portal-'+remote.id,existing=appState.playlists.find(p=>p.id===id),source=temporaryPlaylistSources.get(id);
+          if(existing&&source===remote.payload){continue;}
+          try{const items=await importPlaybackSource(remote.payload);if(!items.length)throw Error('Lista vazia');
+            const saved=new Map((existing?.items||[]).map(i=>[JSON.stringify([i.type,i.category,i.name,i.number]),i]));
+            for(const item of items){const old=saved.get(JSON.stringify([item.type,item.category,item.name,item.number]));if(old){item.favorite=!!old.favorite;item.epg=old.epg||[];}}
+            temporaryPlaylistSources.set(id,remote.payload);
+            appState.playlists=existing?appState.playlists.map(p=>p.id===id?{...p,name:remote.name||p.name,items}:p):[...appState.playlists,{id,name:remote.name||'Lista do ADM',type:'m3u',url:'',items}];changed=true;
+          }catch(_){complete=false;}
+        }
+        // Never remove a stored playlist on a remote error or a missing entry.
+        if(complete)managedPortalRevision=Number(data.revision);
+        if(changed){if(!appState.activePlaylistId)appState.activePlaylistId=appState.playlists[0]?.id||null;await persistImportedLists();if(['home','lists'].includes(currentScreen))navigateTo(currentScreen);}
+        return complete;
+      }catch(_){return false;}finally{managedPortalBusy=false;}
+    }
+    async function createManagedPortalQR(){
+      const status=document.getElementById('managed-portal-status'),box=document.getElementById('managed-portal-qr');
+      if(!status||!box)return;if(!managedController){status.textContent='Integração indisponível.';return;}status.textContent='Gerando vínculo seguro com portal ADM…';box.textContent='';
+      try{const data=await managedController.request('/isolado/nuvem/pairing/create',{mac_address:appState.macAddress,device_key:appState.deviceKey});
+        if(!data.success||typeof data.qr_data_url!=='string'||!/^data:image\/png;base64,/.test(data.qr_data_url))throw Error('QR indisponível');
+        managedPortalEnabled=true;localStorage.setItem('lumia-managed-portal-v43','true');const img=document.createElement('img');img.src=data.qr_data_url;img.alt='QR de portal vinculado ao ADM';img.style.cssText='width:100%;max-width:240px;background:white;border-radius:10px';box.appendChild(img);
+        const url=new URL(data.pairing_url);if(url.origin==='https://lumiaplay-integracao-teste.doublelynx16.chatgpt.site'&&url.pathname==='/portal/'&&/^#token=[a-f0-9]{64}$/.test(url.hash)){const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.className='tv-focusable pairing-link';link.textContent='Abrir portal vinculado neste aparelho';box.appendChild(link);}
+        status.textContent='QR válido por 5 minutos. Listas M3U serão sincronizadas. Para XC, use o código no aplicativo.';await syncManagedPortal();
+      }catch(err){status.textContent=err.message||'Portal vinculado indisponível';}
+    }
     function getActivePlaylist() {
       return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0] || null;
     }
@@ -980,9 +1060,10 @@
         } else {
           if(!automatic)showToast('Conectado à nuvem. Nenhuma lista remota encontrada.', 'info');
         }
+        return complete;
       } catch (err) {
         console.warn('Sincronização remota indisponível:', err);
-        if(!automatic)showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');
+        if(!automatic)showToast('Não foi possível sincronizar com a nuvem: ' + err.message, 'error');return false;
       }
       }finally{cloudSyncBusy=false;}
     }
@@ -997,7 +1078,7 @@
     const restoredSources = new Set(); // saved in an earlier session: stream links must be renewed before playing
     let refreshingPlaylistId=null;
     function beginPlaylistRefresh(index){const pl=appState.playlists[index];if(!pl||pl.id.startsWith('cloud-')||pl.id==='pl-demo-m3u')return;refreshingPlaylistId=pl.id;addPlaylistMode=pl.type==='xc'?'xc':'m3u';navigateTo('add-playlist');const name=document.getElementById('new-pl-name');if(name)name.value=pl.name;}
-    function preferredXcOutput(){return tvPrefs.streamFormat==='ts'?'mpegts':'m3u8';}
+    function preferredXcOutput(){return managedPref('streamFormat',tvPrefs.streamFormat)==='ts'?'mpegts':'m3u8';}
     function streamFormatHint(raw){try{const u=new URL(raw),p=u.pathname.toLowerCase(),f=(u.searchParams.get('format')||u.searchParams.get('output')||'').toLowerCase();if(/\.m3u8?$/.test(p)||['hls','m3u8'].includes(f))return 'hls';if(/\.mpd$/.test(p)||f==='mpd')return 'dash';if(/\.flv$/.test(p)||f==='flv')return 'flv';if(/\.(mp4|m4v|mkv|webm|mov|avi|mp3|aac|m4a|ogg|ogv)$/.test(p)||['mp4','m4v','mkv','webm','mov','avi','mp3','aac','m4a','ogg','ogv'].includes(f))return 'file';if(/\.ts$/.test(p)||['ts','mpegts'].includes(f)||/\/live\/[^/]+\/[^/]+\/\d+$/.test(p))return 'ts';}catch(_){}return 'auto';}
     function streamEngineOrder(hint,mode,preference,supported){if(mode==='native')return ['native'];let order=hint==='dash'?['dash','native']:hint==='file'?['native']:hint==='hls'?(supported.nativeHls?['native','hls','ts']:['hls','native','ts']):hint==='ts'||hint==='flv'?['ts','native','hls']:['hls','ts','native'];if(hint==='auto'&&['hls','ts'].includes(preference))order=[preference,...order.filter(x=>x!==preference)];return order.filter(x=>x==='native'||!!supported[x]);}
     async function readCatalogResponse(response){
@@ -1018,6 +1099,7 @@
       return parseM3UText(data.playlist);
     }
     function attachStreamToVideo(videoEl, url, onReady, onError) {
+      if(managedLocked()){onError?.('Aparelho bloqueado pelo administrador.');return {destroy(){}};}
       if(!videoEl)return null;
       if(!url){onError?.('Renove o acesso à lista para reproduzir.');return null;}
       const pl=getActivePlaylist();
@@ -1074,10 +1156,10 @@
     function liveAccessFailure(status){return ({401:'Fornecedor retornou HTTP 401',403:'Fornecedor retornou HTTP 403',404:'Transmissão não encontrada (HTTP 404)',410:'Sessão expirada (HTTP 410)',429:'Limite de conexões (HTTP 429)'})[Number(status)]||null;}
     function attachLiveStream(video,url,onReady,onError){
       let source;try{source=new URL(String(url).trim());if(source.protocol!=='https:'&&!(source.protocol==='http:'&&location.protocol==='http:'))throw Error();}catch(_){onError?.('Endereço de transmissão inválido ou HTTP sem proxy HTTPS.');return null;}
-      const original=source.href,proxy=isAuthorizedProxyMedia(source),mode=tvPrefs.livePlayer||'auto',profile=liveBufferProfile(tvPrefs.liveBuffer);
+      const original=source.href,proxy=isAuthorizedProxyMedia(source),mode=managedPref('livePlayer',tvPrefs.livePlayer)||'auto',profile=liveBufferProfile(managedPref('liveBuffer',tvPrefs.liveBuffer));
       video._authorizedMediaUrl=proxy?original:'';
       const supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',nativeHls:!!video.canPlayType('application/vnd.apple.mpegurl')};
-      let hint=streamFormatHint(original),queue=liveEnginePlan(hint,mode,tvPrefs.streamFormat,supported,proxy),attempted=new Set(),engine=null,epoch=0,timer=null,poll=null,waiting=false,disposed=false,finished=false,ready=false,gesture=false,pending=false,startedAt=0,progressAt=0,lastBuffer=0,lastTime=0,reconnects=0,errors=[];
+      let hint=streamFormatHint(original),queue=liveEnginePlan(hint,mode,managedPref('streamFormat',tvPrefs.streamFormat),supported,proxy),attempted=new Set(),engine=null,epoch=0,timer=null,poll=null,waiting=false,disposed=false,finished=false,ready=false,gesture=false,pending=false,startedAt=0,progressAt=0,lastBuffer=0,lastTime=0,reconnects=0,errors=[];
       const status=t=>{if(video._audioStatus)video._audioStatus.textContent=t;};
       let listeners=[];
       function listen(name,fn){video.addEventListener(name,fn);listeners.push([name,fn]);}
@@ -1095,7 +1177,7 @@
         const detected=info?.media?.format;
         if(detected==='m3u8')hint='hls';else if(['mpegts','flv','mpd','mp4','mkv','webm'].includes(detected))hint=detected==='mpegts'?'ts':detected==='mpd'?'dash':['mp4','mkv','webm'].includes(detected)?'file':detected;
         if((hint==='ts'||hint==='flv')&&!supported.ts&&!video.canPlayType('video/mp2t')){waiting=false;finish('MPEG-TS: biblioteca indisponível ou navegador sem suporte MSE. Tente VLC externo.');return;}
-        const nextPlan=liveEnginePlan(hint,mode,tvPrefs.streamFormat,supported,proxy);
+        const nextPlan=liveEnginePlan(hint,mode,managedPref('streamFormat',tvPrefs.streamFormat),supported,proxy);
         queue=[...new Set([...nextPlan,...queue])].filter(k=>!attempted.has(k));
         if(temporary&&reconnects<1&&kind!=='ffmpeg'&&kind){reconnects++;queue.unshift(kind);}
         waiting=false;if(!queue.length){finish((fresh?.message||errors.slice(-3).join(' • ')).slice(0,220));return;}
@@ -1198,6 +1280,7 @@
       return 'https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format+'&kind='+item.type;
     }
     function attachVodPlayback(video,item,pl,onReady,onError){
+      if(managedLocked()){onError?.('Aparelho bloqueado pelo administrador.');return {destroy(){}};}
       let stopped=false,engine=null,renewed=false,starting=0;
       const active=()=>!stopped&&video.isConnected;
       const fail=e=>{if(active())onError?.(e.message||String(e));};
@@ -1236,6 +1319,7 @@
       start().catch(fail);return {destroy(){stopped=true;starting++;engine?.destroy();}};
     }
     function attachResolvedStream(videoEl,url,onReady,onError){
+      if(managedLocked()){onError?.('Aparelho bloqueado pelo administrador.');return {destroy(){}};}
       const live=videoEl&&(videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais');
       return live?attachLiveStream(videoEl,url,onReady,onError):attachLegacyVodStream(videoEl,url,onReady,onError);
     }
@@ -1244,7 +1328,7 @@
       let url;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.hash||(location.protocol==='https:'&&u.protocol==='http:'))throw Error();url=u.href;}catch(_){onError?.('URL de reprodução inválida ou HTTP sem proxy HTTPS.');return null;}
       const hint=streamFormatHint(url),supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined'};
       const movie=!!options.movie,proxyMovie=movie&&!!vodProxyKey(url);video._movieCompatibility=false;
-      const plan=kind=>tvPrefs.vodPlayer==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls']:['hls','native']):kind==='ts'||kind==='flv'?['ts','native']:kind==='dash'?['dash','native']:['native'];
+      const plan=kind=>managedPref('vodPlayer',tvPrefs.vodPlayer)==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls']:['hls','native']):kind==='ts'||kind==='flv'?['ts','native']:kind==='dash'?['dash','native']:['native'];
       let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
       const prompt=document.getElementById('full-start-audio');
       function listen(name,fn){events.push([name,fn]);video.addEventListener(name,fn);}
@@ -1272,9 +1356,9 @@
         const detected=info?.media?.format;
         const actual={m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file'}[detected];
         if(actual){actualHint=actual;queue=[...new Set([...plan(actual),...queue])].filter(k=>!attempted.has(k)&&(k==='native'||supported[k]));}
-        if(hint==='auto'&&!actual&&!queue.length&&tvPrefs.vodPlayer!=='native')queue=['hls','ts','dash'].filter(k=>supported[k]&&!attempted.has(k));
+        if(hint==='auto'&&!actual&&!queue.length&&managedPref('vodPlayer',tvPrefs.vodPlayer)!=='native')queue=['hls','ts','dash'].filter(k=>supported[k]&&!attempted.has(k));
         const mkvHint=new URL(url).searchParams.get('format')==='mkv';
-        if(proxyMovie&&tvPrefs.vodPlayer!=='native'&&!attempted.has('movieCompat')&&info&&!recent&&((detected==='mkv')||(!detected&&mkvHint))&&/codec|decodifica|formato/i.test(reason))queue=['movieCompat',...queue];
+        if(proxyMovie&&managedPref('vodPlayer',tvPrefs.vodPlayer)!=='native'&&!attempted.has('movieCompat')&&info&&!recent&&((detected==='mkv')||(!detected&&mkvHint))&&/codec|decodifica|formato/i.test(reason))queue=['movieCompat',...queue];
         waiting=false;if(!queue.length){finish(recent?.message||reason);return;}start();
       }
       function start(){
@@ -1315,6 +1399,7 @@
     // =========================================================================
     function renderNoPlaylist(container){container.innerHTML='<div class="w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center"><h2 class="text-xl font-black" id="empty-catalog-title"></h2><p class="text-sm text-white/75" id="empty-catalog-note"></p><button class="tv-focusable px-5 py-3 rounded-xl bg-white text-slate-950 font-bold" data-default-focus="true" onclick="refreshingPlaylistId=null;addPlaylistMode=\'m3u\';navigateTo(\'add-playlist\')"></button><button class="tv-focusable px-5 py-3 rounded-xl border border-white/25" onclick="navigateTo(\'lists\')"></button><button class="tv-focusable px-5 py-3 rounded-xl border border-white/25" onclick="navigateTo(\'home\')"></button></div>';container.querySelector('#empty-catalog-title').textContent=tr('Nenhuma lista ativa');container.querySelector('#empty-catalog-note').textContent=tr('Nenhuma lista cadastrada. Adicione uma lista ou sincronize com a nuvem.');const buttons=container.querySelectorAll('button');['Adicionar lista','Minhas listas','Voltar'].forEach((s,i)=>buttons[i].textContent=tr(s));}
     function navigateTo(screen, opts = {}) {
+      if(managedLocked()&&screen!=='home')return;
       if(notificationsOpen())closeNotifications(false);
       cancelLivePreviewFocus();
       if (miniHls) {
@@ -1348,7 +1433,7 @@
       const main = document.getElementById('app-main');
       main.innerHTML = '';
 
-      if (screen === 'home') {renderHomeScreen(main);renderHomeHighlights();}
+      if (screen === 'home') {renderHomeScreen(main);managedMenu();renderHomeHighlights();}
       else if (screen === 'lists') renderListsScreen(main);
       else if (screen === 'add-playlist') renderAddPlaylistScreen(main);
       else if (screen === 'catalog') {
@@ -2065,7 +2150,7 @@
     }
 
     function playlistDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('galax-playlists',1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u').map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct||p.id.startsWith('cloud-')?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
+    async function persistImportedLists(){try{const db=await playlistDatabase();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');const lists=appState.playlists.filter(p=>p.id!=='pl-demo-m3u').map(p=>({id:p.id,name:p.name,type:p.type,url:'',source:p.direct||p.id.startsWith('cloud-')||p.id.startsWith('managed-portal-')?null:temporaryPlaylistSources.get(p.id)||null,direct:!!p.direct,items:p.direct?p.items.map(i=>({...i,url:'',logo:''})):p.items}));tx.objectStore('state').put({lists,active:pendingCloudActive||appState.activePlaylistId},'catalog');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();}catch(e){showToast('Não foi possível salvar as listas neste dispositivo.','error');}}
     async function restoreImportedLists(){try{const db=await playlistDatabase();const saved=await new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get('catalog');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(saved&&Array.isArray(saved.lists)){const lists=saved.lists.filter(p=>p&&Array.isArray(p.items)&&typeof p.id==='string'&&p.id!=='pl-demo-m3u');for(const p of lists){if(p.source){temporaryPlaylistSources.set(p.id,p.source);restoredSources.add(p.id);delete p.source;}}let repaired=0;for(const p of lists)repaired+=repairSavedCatalogTypes(p.items);appState.playlists=[...lists,...appState.playlists];appState.activePlaylistId=appState.playlists.some(p=>p.id===saved.active)?saved.active:appState.playlists[0]?.id||null;if(typeof saved.active==='string'&&saved.active.startsWith('cloud-'))pendingCloudActive=saved.active;if(repaired||lists.length!==saved.lists.length||(!pendingCloudActive&&saved.active!==appState.activePlaylistId))await persistImportedLists();}}catch(e){console.warn('Local playlist restore unavailable');}}
     function activateAndOpenPlaylist(plId) {
       pendingCloudActive=null;
@@ -2153,6 +2238,7 @@
                 <a class="tv-focusable pairing-link" href="/portal" target="_blank" rel="noopener noreferrer">Portal de homologação</a>
               </div>
               <p class="text-xs md:text-sm text-white/80">Use o vínculo temporário gerado pelo QR Code deste ambiente de teste.</p>
+              <button class="tv-focusable pairing-link" type="button" onclick="createManagedPortalQR()">Portal vinculado ao ADM (M3U)</button><div id="managed-portal-status" role="status" class="text-xs"></div><div id="managed-portal-qr"></div>
               <div id="tv-pairing-status" role="status" aria-live="polite" class="text-xs font-bold text-amber-300">Preparando solicitação de pareamento seguro…</div>
             </div>
             <div class="pairing-qr-frame">
@@ -2327,7 +2413,7 @@
     // -------------------------------------------------------------------------
     // TELA 6: CONFIGURAÇÕES & MODAL INTEGRADO DO PORTAL WEB (Portal LumiaPlay)
     // -------------------------------------------------------------------------
-    function updateFooterVisibility(){const footer=document.getElementById('app-footer');const player=document.getElementById('video-player-overlay');if(footer)footer.style.display=currentScreen==='home'&&(!player||player.classList.contains('hidden'))?'flex':'none';updateDeviceFooterHeight();}
+    function updateFooterVisibility(){const footer=document.getElementById('app-footer');const player=document.getElementById('video-player-overlay');if(footer)footer.style.display=(managedConfig?.layout?.footer==='all'||(managedConfig?.layout?.footer!=='hidden'&&currentScreen==='home'))&&(!player||player.classList.contains('hidden'))?'flex':'none';updateDeviceFooterHeight();}
     function updateDeviceFooterHeight(){const footer=document.getElementById('app-footer');if(footer)document.documentElement.style.setProperty('--device-footer-height',footer.getBoundingClientRect().height+'px');}
     function refreshDeviceFooter() {
       const keyEl = document.getElementById('footer-device-key');
@@ -2353,7 +2439,7 @@
     Object.assign(settingText,{"FFmpeg (experimental)":["FFmpeg (experimental)","FFmpeg (experimental)","FFmpeg (experimental)","FFmpeg (expérimental)","FFmpeg (sperimentale)","FFmpeg (experimentell)","FFmpeg (تجريبي)"],"FFmpeg: apenas TS/FLV pelo proxy, uma conversão simultânea, sessões de até 15 minutos.":["FFmpeg: apenas TS/FLV pelo proxy, uma conversão em simultâneo, sessões até 15 minutos.","FFmpeg: proxy TS/FLV only, one conversion at a time, sessions up to 15 minutes.","FFmpeg: solo TS/FLV por proxy, una conversión simultánea, sesiones de hasta 15 minutos.","FFmpeg : TS/FLV via proxy uniquement, une conversion simultanée, sessions de 15 minutes maximum.","FFmpeg: solo TS/FLV via proxy, una conversione alla volta, sessioni fino a 15 minuti.","FFmpeg: nur TS/FLV über Proxy, eine Konvertierung gleichzeitig, bis zu 15 Minuten.","FFmpeg: ‏TS/FLV فقط عبر الوكيل، تحويل واحد في المرة، حتى 15 دقيقة."]});
     function tr(value){const lang=['pt-PT','en','es','fr','it','de','ar'].indexOf(currentLocale());return lang<0?value:(Object.prototype.hasOwnProperty.call(settingText,value)?settingText[value][lang]:value);}
     function localizeGeneral(root){const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);for(let n=walker.nextNode();n;n=walker.nextNode()){const s=n.nodeValue.trim();if(s&&Object.prototype.hasOwnProperty.call(settingText,s))n.nodeValue=n.nodeValue.replace(s,tr(s));}for(const el of root.querySelectorAll('[placeholder]'))el.placeholder=tr(el.placeholder);}
-    function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,tvPrefs.language)?tvPrefs.language:'pt-BR';}
+    function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,managedPref('language',tvPrefs.language))?managedPref('language',tvPrefs.language):'pt-BR';}
     function formatAppClock(date){const opts={hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12'};if(['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone))opts.timeZone=tvPrefs.timeZone;return date.toLocaleTimeString(currentLocale(),opts);}
     function xmltvTime(value){const m=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-])(\d{2})(\d{2})$/.exec(String(value||'').trim());if(!m)return null;const offset=(Number(m[8])*60+Number(m[9]))*(m[7]==='-'?-1:1);if(Math.abs(offset)>840||Number(m[9])>59)return null;const stamp=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))-offset*60000;return Number.isFinite(stamp)?{stamp,offset}:null;}
     function epgOptions(offset){return tvPrefs.serverTimeEpg&&Number.isFinite(offset)?{timeZone:'UTC'}:['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone)?{timeZone:tvPrefs.timeZone}:{};}
@@ -2385,7 +2471,7 @@
       const keys=Object.keys(playbackHistory);if(keys.length>1500){keys.sort((a,b)=>playbackHistory[a].at-playbackHistory[b].at).slice(0,keys.length-1500).forEach(k=>delete playbackHistory[k]);}
       try{localStorage.setItem('galax_history',JSON.stringify(playbackHistory));}catch(_){}
     }
-    function homeHighlightMode(){const mode=tvPrefs.homeHighlight;return ['football','upcoming','channels','movies','series','off'].includes(mode)?mode:tvPrefs.sports===false?'off':'football';}
+    function homeHighlightMode(){const mode=managedPref('homeHighlight',tvPrefs.homeHighlight);return ['football','upcoming','channels','movies','series','off'].includes(mode)?mode:tvPrefs.sports===false?'off':'football';}
     function isSportsHighlight(){return ['football','upcoming'].includes(homeHighlightMode());}
     function applyTvPrefs() {
       document.body.style.background = tvPrefs.theme === 'dark' ? '#090d19' : tvPrefs.theme === 'blue' ? 'linear-gradient(135deg,#07152e,#164e83)' : '';
@@ -2394,7 +2480,7 @@
       if(ticker) ticker.style.display = homeHighlightMode()!=='off' && currentScreen==='home' ? '' : 'none';
       document.documentElement.lang=currentLocale();
       document.documentElement.dir = currentLocale()==='ar' ? 'rtl' : 'ltr';
-      const footerLabels={ 'footer-status-label':'Status:', 'footer-key-label':'Chave do dispositivo:', 'footer-mac-label':'Endereço MAC:' };for(const [id,label] of Object.entries(footerLabels)){const el=document.getElementById(id);if(el)el.textContent=tr(label);}updateDeviceFooterHeight();
+      const footerLabels={ 'footer-status-label':'Status:', 'footer-key-label':'Chave do dispositivo:', 'footer-mac-label':'Endereço MAC:' };for(const [id,label] of Object.entries(footerLabels)){const el=document.getElementById(id);if(el)el.textContent=tr(label);}if(managedConfig&&window.LumiaManaged)window.LumiaManaged.style(managedConfig);updateDeviceFooterHeight();
     }
     function setTvPref(key,value) {
       tvPrefs[key]=value;
@@ -2425,7 +2511,7 @@
       'Preferência de fluxo salva':['Preferência de transmissão guardada','Stream preference saved','Preferencia guardada','Préférence enregistrée','Preferenza salvata','Streampräferenz gespeichert','تم حفظ تفضيل البث']
     };
     Object.assign(settingText,generalInfoText);
-    const LUMIA_WEB_VERSION='2026.12.13';
+    const LUMIA_WEB_VERSION='V43';
     function renderGeneralOverview(panel){
       const addGroup=(title,entries)=>{
         const section=document.createElement('section');section.className='settings-info-group';
@@ -2436,16 +2522,17 @@
       };
       addGroup('Informações do aplicativo',[
         ['Nome do aplicativo','LumiaPlay'],['Status da licença',tr(appState.licenseStatus||'Não verificado')],['Versão do produto',LUMIA_WEB_VERSION],
-        ['Idioma atual',languageNames[currentLocale()]],['Formato de fluxo',({hls:'m3u8',ts:'ts'})[tvPrefs.streamFormat]||tr('Automático')]
+        ['Idioma atual',languageNames[currentLocale()]],['Formato de fluxo',({hls:'m3u8',ts:'ts'})[managedPref('streamFormat',tvPrefs.streamFormat)]||tr('Automático')]
       ]);
       addGroup('Informações do dispositivo',[
         ['MAC virtual',appState.macAddress||tr('Não configurada')],
         ['Chave do dispositivo:',appState.deviceKey?String(appState.deviceKey).slice(-10):tr('Não configurada')],
         ['Área da tela',document.documentElement.clientWidth+' × '+document.documentElement.clientHeight]
       ]);
+      managedRenderPair(panel);
     }
     function renderStreamFormatSettings(panel){
-      const selected=['hls','ts'].includes(tvPrefs.streamFormat)?tvPrefs.streamFormat:'auto';
+      const selected=['hls','ts'].includes(managedPref('streamFormat',tvPrefs.streamFormat))?managedPref('streamFormat',tvPrefs.streamFormat):'auto';
       const options=[['auto',tr('Automático')],['hls','m3u8'],['ts','ts']];
       const group=document.createElement('div');group.className='settings-flow-options';group.setAttribute('role','group');group.setAttribute('aria-label',localizedSettings()[3]);panel.appendChild(group);
       for(const [value,label] of options){const b=document.createElement('button');b.type='button';b.id='settings-flow-'+value;b.className='tv-focusable settings-choice';b.setAttribute('aria-pressed',String(selected===value));b.textContent=label;b.onclick=()=>{setTvPref('streamFormat',value);const next=document.getElementById(b.id);if(next)setFocusedElement(next);showToast(tr('Preferência de fluxo salva'));};group.appendChild(b);}
@@ -2709,6 +2796,7 @@
       e.preventDefault();e.stopImmediatePropagation();activateLiveChannelFullscreen(Number(channel.dataset.liveChannelIndex));
     },true);
     function openFullscreenPlayer(list, index) {
+      if(managedLocked())return;
       cancelLivePreviewFocus();
       if (miniHls) { miniHls.destroy(); miniHls = null; }
       const selected=(list||[])[index];
@@ -2779,6 +2867,7 @@
     document.addEventListener('mousemove',showPlayerChrome);
     document.addEventListener('touchstart',showPlayerChrome);
     function loadFullscreenIndex(idx) {
+      if(managedLocked())return;
       const item = fullPlaylistQueue[idx];
       if (!item || isParentalBlocked(item)) return;
       const uiEpoch=++fullPlayerUiEpoch;fullPlayerRetryable=false;document.getElementById('player-retry').hidden=true;togglePlayerOptions(false,false);
@@ -2806,9 +2895,9 @@
       video.ontimeupdate=null;
       let lastSaved=0, resumed=false;
       const resume=historyEntry(item);
-      video.onloadedmetadata=()=>{if(!resumed && item.type!=='canais' && resume.position>5 && Number.isFinite(video.duration) && resume.position<video.duration-5){try{video.currentTime=resume.position;}catch(_){}}resumed=true;};
+      video.onloadedmetadata=()=>{if(managedPref('resume',true)&&!resumed && item.type!=='canais' && resume.position>5 && Number.isFinite(video.duration) && resume.position<video.duration-5){try{video.currentTime=resume.position;}catch(_){}}resumed=true;};
       video.ontimeupdate=()=>{if(item.type!=='canais'&&resumed && Date.now()-lastSaved>10000){lastSaved=Date.now();recordPlayback(item,video);}};
-      video.onended=()=>{recordPlayback(item,video,true);if(tvPrefs.autoNext && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
+      video.onended=()=>{recordPlayback(item,video,true);if(managedPref('autoNext',tvPrefs.autoNext) && item.type==='series' && fullPlaylistIndex+1<fullPlaylistQueue.length){fullPlaylistIndex++;loadFullscreenIndex(fullPlaylistIndex);}};
       fullHls = attachStreamToVideo(
         video,
         item.url,
@@ -3134,9 +3223,10 @@
     async function refreshNotifications(){
       if(notificationBusy||document.visibilityState==='hidden')return;notificationBusy=true;
       const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),8000);
-      try{const res=await fetch('./notifications.json',{cache:'no-store',signal:ac.signal});if(!res.ok)throw Error('Unavailable');const data=await res.json();notifications=normalizeNotifications(data);notificationOffline=false;}
+      try{if(managedController){const d=await managedController.feed();if(d){managedGeneral=d;managedPaintNotifications();notificationOffline=false;return;}}const res=await fetch('./notifications.json',{cache:'no-store',signal:ac.signal});if(!res.ok)throw Error('Unavailable');const data=await res.json();notifications=normalizeNotifications(data);notificationOffline=false;}
       catch(_){notificationOffline=true;}finally{clearTimeout(timer);notificationBusy=false;paintNotifications();}
     }
+    document.addEventListener('keydown',e=>{if(managedLocked()&&!document.getElementById('managed-lock').contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}},true);
     window.addEventListener('DOMContentLoaded', async () => {
       await restoreImportedLists();
       const footer=document.getElementById('app-footer');if(typeof ResizeObserver==='function'&&footer){const observer=new ResizeObserver(updateDeviceFooterHeight);observer.observe(footer);}window.addEventListener('resize',updateDeviceFooterHeight);
@@ -3144,7 +3234,7 @@
       refreshDeviceFooter();
       navigateTo('home');
       window.finishLumiaSplash();
-      updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,300000);
+      await initializeManaged();updateNotificationBadge();refreshNotifications();setInterval(refreshNotifications,60000);setInterval(syncManagedPortal,60000);syncManagedPortal();
       // Register the displayed 10-character portal identifier using the existing private device credential.
       if(appState.macAddress&&appState.deviceKey){
         fetch('/isolated-cloud/portal/register',{method:'POST',headers:{'Content-Type':'application/json','X-LumiaPlay-Stage':'v41'},body:JSON.stringify({mac_address:appState.macAddress,device_key:appState.deviceKey})}).then(r=>{if(!r.ok)console.warn('Portal manual indisponível');else pollCloudRevision();}).catch(()=>{});
