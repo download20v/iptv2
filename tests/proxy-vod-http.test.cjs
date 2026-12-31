@@ -57,6 +57,7 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
  try{
    mod._compile(injected,srcFile);server=mod.exports;if(!server.listening)await new Promise(r=>server.once('listening',r));
    const base='http://127.0.0.1:'+server.address().port,headers={origin,'content-type':'application/json'};
+   const alvesJs=await fetch(base+'/alves-vod/videojs-8.24.2.min.js');assert.equal(alvesJs.status,200);assert.match(alvesJs.headers.get('content-type'),/javascript/);assert.match(await alvesJs.text(),/Video\.js 8\.24\.2/);const alvesCss=await fetch(base+'/alves-vod/videojs-8.24.2.min.css');assert.equal(alvesCss.status,200);assert.match(alvesCss.headers.get('content-type'),/text\/css/);assert.match(await alvesCss.text(),/\.video-js/);assert.equal((await fetch(base+'/alves-vod/not-allowed')).status,404);
    const unsafe=await fetch(base+'/xc',{method:'POST',headers,body:JSON.stringify({server:provider,user:'fixture',pass:'fixture'})});assert.equal(unsafe.status,400);assert.equal(actions.length,0);
    const blockedCode=await fetch(base+'/xc/check',{method:'POST',headers,body:JSON.stringify({code:'999999',user:'fixture',pass:'fixture'})});assert.equal(blockedCode.status,403);assert.equal(actions.length,0);
    const verified=await fetch(base+'/xc/check',{method:'POST',headers,body:JSON.stringify({code:'012345',user:'fixture',pass:'fixture'})});assert.equal(verified.status,200);assert((await verified.json()).authorized);

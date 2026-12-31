@@ -9,7 +9,7 @@ function setup(extra={}){
  const spinner={visible:true,classList:{add(){spinner.visible=false},remove(){spinner.visible=true}}};
  const context={URL,Date,Error,Promise,Map,Set,AbortController,Response,TextEncoder,crypto:require('node:crypto').webcrypto,Event,setTimeout:(f,t)=>setTimeout(f,t>=20000?40:t),clearTimeout,location:{protocol:'https:'},document:{getElementById:id=>id==='player-loading'?spinner:prompt},tvPrefs:{vodPlayer:'auto'},managedPref:(_key,value)=>value,managedLocked:()=>false,getActivePlaylist:()=>pl,temporaryPlaylistSources:new Map(),playbackImports:new Map(),seriesCache:new Map(),appState:{},preferredXcOutput:()=> 'mpegts',streamFormatHint:()=> 'file',parseM3UText:s=>JSON.parse(s),liveSessionInfo:async()=>null,...extra};
  vm.createContext(context);
- vm.runInContext(html.slice(html.indexOf('    function vodError('),html.indexOf('    function attachResolvedStream('))+html.slice(html.indexOf('    function attachLegacyVodStream('),html.indexOf('    // 5. NAVEGAÇÃO ENTRE TELAS'))+html.slice(html.indexOf('    function isSeriesCatalog('),html.indexOf('    function episodeNumbers(')),context);
+ vm.runInContext(html.slice(html.indexOf('    function vodError('),html.indexOf('    function attachResolvedStream('))+html.slice(html.indexOf('    // ALVES PLAY VOD:'),html.indexOf('    // 5. NAVEGAÇÃO ENTRE TELAS'))+html.slice(html.indexOf('    function isSeriesCatalog('),html.indexOf('    function episodeNumbers(')),context);
  return {c:context,pl,prompt,spinner};
 }
 function response(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});}

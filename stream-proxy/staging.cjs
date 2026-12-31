@@ -43,7 +43,7 @@ function createStaging({origin,password,loginUser,loginPassword,fetcher=fetch,no
  const handler=async function(req,res){
   try{
    const url=new URL(req.url,origin),p=url.pathname;
-   if(p==='/health')return json(res,200,{ok:true,version:'V43.1',environment:'homologacao',cloud:'isolated',storage:store.mode});
+   if(p==='/health')return json(res,200,{ok:true,version:'V43.2',environment:'homologacao',cloud:'isolated',storage:store.mode});
    const icons=new Map([['manifest.webmanifest','application/manifest+json'],['icon.svg','image/svg+xml'],['icon-32.png','image/png'],['icon-180.png','image/png'],['icon-192.png','image/png'],['icon-512.png','image/png'],['icon-maskable-512.png','image/png']]);
    const iconName=p.startsWith('/app-icons/')?p.slice('/app-icons/'.length):'';
    if(icons.has(iconName)&&(req.method==='GET'||req.method==='HEAD')){

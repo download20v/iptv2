@@ -1,0 +1,2 @@
+Video.js 8.24.2 — bundle e CSS incorporados no aplicativo ALVES PLAY, repositório do proprietário download20v/alves-play-apk-, revisão c1f363beb7977ee0d3ca28a342194a91c7351855, www/index.html.
+Biblioteca de terceiros sob Apache License 2.0; os avisos de licença do bundle foram preservados. Integração VOD adaptada para LumiaPlay, mantendo o proxy autorizado original e sem redirecionar mídia após recusas de acesso.
