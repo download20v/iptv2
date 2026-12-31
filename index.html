@@ -1328,7 +1328,7 @@
       let url;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.hash||(location.protocol==='https:'&&u.protocol==='http:'))throw Error();url=u.href;}catch(_){onError?.('URL de reprodução inválida ou HTTP sem proxy HTTPS.');return null;}
       const hint=streamFormatHint(url),supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined'};
       const movie=!!options.movie,proxyMovie=movie&&!!vodProxyKey(url);video._movieCompatibility=false;
-      const plan=kind=>managedPref('vodPlayer',tvPrefs.vodPlayer)==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls']:['hls','native']):kind==='ts'||kind==='flv'?['ts','native']:kind==='dash'?['dash','native']:['native'];
+      const plan=kind=>managedPref('vodPlayer',tvPrefs.vodPlayer)==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['native','hls','ts']:['hls','native','ts']):kind==='ts'||kind==='flv'?['ts','native','hls']:kind==='dash'?['dash','native']:kind==='file'?['native']:['native','hls','ts','dash'];
       let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
       const prompt=document.getElementById('full-start-audio');
       function listen(name,fn){events.push([name,fn]);video.addEventListener(name,fn);}
@@ -2511,7 +2511,7 @@
       'Preferência de fluxo salva':['Preferência de transmissão guardada','Stream preference saved','Preferencia guardada','Préférence enregistrée','Preferenza salvata','Streampräferenz gespeichert','تم حفظ تفضيل البث']
     };
     Object.assign(settingText,generalInfoText);
-    const LUMIA_WEB_VERSION='V43';
+    const LUMIA_WEB_VERSION='V43.1';
     function renderGeneralOverview(panel){
       const addGroup=(title,entries)=>{
         const section=document.createElement('section');section.className='settings-info-group';

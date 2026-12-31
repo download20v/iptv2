@@ -26,6 +26,7 @@ async function readCatalog(stream,base,register,opts={}){
   const tags=metadata,tagBytes=metadataBytes;metadata=[];metadataBytes=0;
   let u;
   try{u=new URL(v,base);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash||u.href.length>MAX_URL)return;}catch{return;}
+  if(opts.include&&!opts.include(u.href,tags))return;
   if(count>=maxItems){limited=true;stop=true;return;}
   // The proxy URL is short and stable. A conservative pre-check avoids registering
   // media that cannot fit in the response.
@@ -58,7 +59,7 @@ async function readCatalog(stream,base,register,opts={}){
   if(stop)break;
  }
  if(!stop){feed(decoder.end());if(pending&&!stop)line(pending);}
- if(!header||(!isHls&&!count))throw Error('Lista inválida');
+ if(!header||(!isHls&&!count&&!opts.allowEmpty))throw Error('Lista inválida');
  return {lines,count,isHls,limited,outputBytes,warnings:limited?[LIMIT_WARNING]:[]};
 }
 module.exports={readCatalog,MAX_ITEMS,MAX_OUTPUT,LIMIT_WARNING};

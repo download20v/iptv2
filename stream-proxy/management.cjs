@@ -18,7 +18,7 @@ function cleanDevice(raw,token){
  if(raw.kind!=='poll')return null;
  const p=raw.appliedPublication;
  const receipt=p&&ID.test(p.id||'')&&Number.isSafeInteger(p.rev)&&p.rev>=0&&Number.isSafeInteger(p.syncAt)&&p.syncAt>=0?{id:p.id,rev:p.rev,syncAt:p.syncAt}:null;
- return {kind:'poll',device:raw.device,version:'V43',viewport:/^\d{1,5}x\d{1,5}$/.test(raw.viewport||'')?raw.viewport:'',appliedPublication:receipt};
+ return {kind:'poll',device:raw.device,version:'V43.1',viewport:/^\d{1,5}x\d{1,5}$/.test(raw.viewport||'')?raw.viewport:'',appliedPublication:receipt};
 }
 function createManagement({origin,fetcher=global.fetch,qr=async value=>require('qrcode').toDataURL(value,{width:320,margin:2,errorCorrectionLevel:'M'})}){
  const cache=new Map(),inFlight=new Map(),rate=new Map();

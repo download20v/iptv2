@@ -6,7 +6,7 @@ const listen=s=>new Promise(resolve=>s.listen(0,'127.0.0.1',()=>resolve(s.addres
 test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, supplier denial',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumia-vod-')),file=path.join(dir,'clip.mp4');
  const gen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',file]);assert.equal(gen.status,0,String(gen.stderr));
- const bytes=fs.readFileSync(file);let deny=false;const actions=[];
+ const bytes=fs.readFileSync(file);let deny=false,originalMovies=false,explicitSources=false,denyCatalog=false;const actions=[],mediaRequests=[],catalogOutputs=[];
  const mkvFile=path.join(dir,'clip.mkv');const mkvGen=spawnSync('ffmpeg',['-loglevel','error','-i',file,'-c','copy',mkvFile]);assert.equal(mkvGen.status,0,String(mkvGen.stderr));const mkv=fs.readFileSync(mkvFile);
  const tsFile=path.join(dir,'clip.ts');const tsGen=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-f','mpegts',tsFile]);assert.equal(tsGen.status,0);const ts=fs.readFileSync(tsFile);
 
@@ -15,21 +15,27 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    if(u.pathname==='/catalog.m3u')return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXTINF:-1,Canal HLS\n'+provider+'/live.m3u8\n#EXTINF:-1,Canal TS\n'+provider+'/clip.ts');
    if(u.pathname==='/live.m3u8')return res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nclip.ts\n#EXT-X-ENDLIST');
    if(u.pathname==='/clip.ts')return res.writeHead(200,{'content-type':'video/mp2t','content-length':ts.length}).end(ts);
-   if(u.pathname==='/get.php')return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:3,\nseg.ts');
+   if(u.pathname==='/get.php'){
+    catalogOutputs.push(u.searchParams.get('output'));
+    if(denyCatalog)return res.writeHead(403).end('Access denied');
+    if(originalMovies)return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXTINF:-1 group-title="FILMES",Filme demo\n'+provider+'/media/original.mp4?ticket=fixture\n#EXTINF:-1 group-title="CANAIS",Canal demo\n'+provider+'/live/fixture/fixture/1.ts\n#EXTINF:-1 group-title="SÉRIES",Série demo S01E01\n'+provider+'/series/fixture/fixture/11.mp4');
+    return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:3,\nseg.ts');
+   }
    if(u.pathname==='/player_api.php'){
      const action=u.searchParams.get('action');actions.push(action);let data;
      if(!action)data={user_info:{auth:1,status:'Active'}};
      else if(action.endsWith('_categories'))data=[{category_id:1,category_name:action.includes('series')?'SÉRIES':action.includes('vod')?'FILMES':'CANAIS'}];
      else if(action==='get_live_streams')data=[{stream_id:1,name:'Canal demo',category_id:1}];
-     else if(action==='get_vod_streams')data=[{stream_id:2,name:'Filme demo',category_id:1,container_extension:'mp4'},{stream_id:4,name:'Filme MKV demo',category_id:1,container_extension:'mkv'}];
+     else if(action==='get_vod_streams')data=[{stream_id:2,name:'Filme demo',category_id:1,container_extension:'mp4',...(explicitSources?{direct_source:provider+'/media/api-film.mp4?ticket=fixture'}:{})},{stream_id:4,name:'Filme MKV demo',category_id:1,container_extension:'mkv'}];
      else if(action==='get_series')data=[{series_id:3,name:'Série demo',category_id:1}];
      else if(action==='get_series_info'){
        if(deny)return res.writeHead(403,{'content-type':'text/plain'}).end('Access denied');
-       data={episodes:{'2':{'1':{id:21,episode_num:1,container_extension:'mp4'},'2':{id:22,episode_num:2,container_extension:'mp4'}},'1':[{id:11,episode_num:1,container_extension:'mp4'}]}};
+       data={episodes:{'2':{'1':{id:21,episode_num:1,container_extension:'mp4',...(explicitSources?{direct_source:provider+'/media/api-episode.mp4?ticket=fixture'}:{})},'2':{id:22,episode_num:2,container_extension:'mp4'}},'1':[{id:11,episode_num:1,container_extension:'mp4'}]}};
      } else data=[];
      return res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(data));
    }
-   if(u.pathname.startsWith('/movie/')||u.pathname.startsWith('/series/')){
+   if(u.pathname.startsWith('/movie/')||u.pathname.startsWith('/series/')||u.pathname.startsWith('/media/')){
+     mediaRequests.push(u.pathname+u.search);
      if(deny)return res.writeHead(403,{'content-type':'text/plain'}).end('Access denied');
      if(u.pathname.endsWith('/4.mkv'))return res.writeHead(200,{'content-type':'video/x-matroska','content-length':mkv.length}).end(mkv);
      const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
@@ -96,6 +102,18 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    assert.equal(movieRenew.status,200);const movieRenewed=(await movieRenew.json()).playlist;
    assert.match(movieRenewed,/kind=filmes/);assert(!movieRenewed.includes('catalog=1'));
    assert.deepEqual(actions,[null,'get_vod_categories','get_vod_streams']);
+   // A valid provider playlist takes precedence over invented XC media paths.
+   originalMovies=true;actions.length=0;
+   const originals=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({url:provider+'/get.php?username=fixture&password=fixture&output=mpegts',scope:'movie'})});
+   assert.equal(originals.status,200);const exact=(await originals.json()).playlist;assert.match(exact,/kind=filmes/);assert(!exact.includes('kind=series'));assert(!exact.includes('Canal demo'));assert.deepEqual(actions,[null]);assert.equal(catalogOutputs.at(-1),'mpegts');
+   const exactUrl=exact.split('\n').find(l=>l.startsWith('https:'));const exactResponse=await fetch(local(exactUrl),{headers:{...headers,Range:'bytes=0-127'}});assert.equal(exactResponse.status,206);assert.deepEqual(Buffer.from(await exactResponse.arrayBuffer()),bytes.subarray(0,128));assert.equal(mediaRequests.at(-1),'/media/original.mp4?ticket=fixture');
+   originalMovies=false;explicitSources=true;
+   const apiMovie=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({code:'012345',user:'fixture',pass:'fixture',scope:'movie'})});assert.equal(apiMovie.status,200);const apiFilm=(await apiMovie.json()).playlist.split('\n').find(l=>l.startsWith('https:'));const apiPlayback=await fetch(local(apiFilm),{headers});assert.equal(apiPlayback.status,200);await apiPlayback.arrayBuffer();assert.equal(mediaRequests.at(-1),'/media/api-film.mp4?ticket=fixture');
+   const apiEpisodes=await fetch(local(series));assert.equal(apiEpisodes.status,200);const apiEpisodeLines=(await apiEpisodes.json()).playlist.split('\n');const apiEpisodeIndex=apiEpisodeLines.findIndex(l=>l.includes('S02E01'));const apiEp=apiEpisodeLines[apiEpisodeIndex+1];assert.match(apiEp,/kind=series/);const apiEpPlayback=await fetch(local(apiEp),{headers});assert.equal(apiEpPlayback.status,200);await apiEpPlayback.arrayBuffer();assert.equal(mediaRequests.at(-1),'/media/api-episode.mp4?ticket=fixture');
+   // Denial is final for both the preferred catalog and media; no URL variants.
+   denyCatalog=true;actions.length=0;
+   const deniedRenew=await fetch(base+'/vod/renew',{method:'POST',headers,body:JSON.stringify({code:'012345',user:'fixture',pass:'fixture',scope:'movie'})});assert.equal(deniedRenew.status,403);assert.deepEqual(actions,[null]);denyCatalog=false;
+   deny=true;const previous=mediaRequests.length;const deniedDirect=await fetch(local(apiEp),{headers});assert.equal(deniedDirect.status,403);assert.equal(mediaRequests.length,previous+1);deny=false;explicitSources=false;
    assert.equal((await fetch(base+'/vod/renew',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,403);
    const diagnostic=local(film).replace('/stream/','/stream-status/').split('?')[0];
    const info=await fetch(diagnostic);assert.equal(info.status,200);assert.equal((await info.json()).media.format,'mp4');

@@ -41,7 +41,7 @@ test('fixed relay accepts only public, secure device and scoped portal operation
  assert.equal((await post('/management/device',{kind:'pair',code},{Origin:'https://evil.invalid'})).status,403);
  assert.equal((await post('/management/device',{kind:'poll',device})).status,400);
  assert.equal((await post('/management/device',{kind:'poll',device,viewport:'800x600',url:'https://evil.invalid'},{'X-Lumia-Token':token})).status,200);
- assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:'poll',device,version:'V43',viewport:'800x600',appliedPublication:null});
+ assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:'poll',device,version:'V43.1',viewport:'800x600',appliedPublication:null});
  assert.equal(calls.at(-1)[1].headers['X-Lumia-Token'],token);
  const r=await post('/isolado/nuvem/pairing/create',{mac_address:'02:12:34:56:78:90',device_key:token});assert.equal(r.status,200);assert.match((await r.json()).qr_data_url,/^data:image\/png/);
  assert.equal((await post('/isolado/nuvem/portal/access',{token,kind:'remove'})).status,404);
