@@ -1097,6 +1097,47 @@
     function preferredXcOutput(){return managedPref('streamFormat',tvPrefs.streamFormat)==='ts'?'mpegts':'m3u8';}
     function streamFormatHint(raw){try{const u=new URL(raw),p=u.pathname.toLowerCase(),f=(u.searchParams.get('format')||u.searchParams.get('output')||'').toLowerCase();if(/\.m3u8?$/.test(p)||['hls','m3u8'].includes(f))return 'hls';if(/\.mpd$/.test(p)||f==='mpd')return 'dash';if(/\.flv$/.test(p)||f==='flv')return 'flv';if(/\.(mp4|m4v|mkv|webm|mov|avi|mp3|aac|m4a|ogg|ogv)$/.test(p)||['mp4','m4v','mkv','webm','mov','avi','mp3','aac','m4a','ogg','ogv'].includes(f))return 'file';if(/\.ts$/.test(p)||['ts','mpegts'].includes(f)||/\/live\/[^/]+\/[^/]+\/\d+$/.test(p))return 'ts';}catch(_){}return 'auto';}
     function streamEngineOrder(hint,mode,preference,supported){if(mode==='native')return ['native'];let order=hint==='dash'?['dash','native']:hint==='file'?['native']:hint==='hls'?(supported.nativeHls?['native','hls','ts']:['hls','native','ts']):hint==='ts'||hint==='flv'?['ts','native','hls']:['hls','ts','native'];if(hint==='auto'&&['hls','ts'].includes(preference))order=[preference,...order.filter(x=>x!==preference)];return order.filter(x=>x==='native'||!!supported[x]);}
+    // Automatic player selection: local memory contains only hashed catalogue identities,
+    // format and engine, never stream URLs, passwords, access codes or session tokens.
+    const playbackAuto=(()=>{
+      const storageKey='lumia-auto-player-v1',ttl=14*86400000,maxEntries=180;
+      const formats=['auto','hls','ts','flv','dash','file'],engines=['native','hls','ts','dash','alves'];
+      let records=new Map();
+      try{const parsed=JSON.parse(localStorage.getItem(storageKey)||'[]');if(Array.isArray(parsed))for(const row of parsed.slice(-maxEntries)){
+        if(Array.isArray(row)&&/^[a-f0-9]{16}$/.test(row[0])&&row[1]&&engines.includes(row[1].engine)&&formats.includes(row[1].format)&&Number.isFinite(row[1].at)&&Date.now()-row[1].at<ttl&&row[1].at<=Date.now())records.set(row[0],{engine:row[1].engine,format:row[1].format,at:row[1].at});
+      }}catch(_){}
+      function hash(parts){const t=JSON.stringify(parts);let a=2166136261,b=5381;for(let i=0;i<t.length;i++){a=Math.imul(a^t.charCodeAt(i),16777619);b=Math.imul(b,33)^t.charCodeAt(i);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');}
+      function context(pl,item){
+        if(!pl?.id||!item||!['canais','filmes','series'].includes(item.type))return null;
+        return {list:hash([pl.id,item.type]),item:hash([pl.id,item.type,item.name||'',item.category||'',item.tvgId||'',item.number||''])};
+      }
+      function bucket(url,hint){if(hint!=='file')return hint;try{const u=new URL(url),f=(u.searchParams.get('format')||u.pathname.split('.').pop()||'').toLowerCase();if(['mp4','m4v','mkv','webm','mov','avi','mp3','aac','m4a','ogg','ogv'].includes(f))return 'file:'+f;}catch(_){}return 'file';}
+      function keys(ctx,original,url){return ctx?{exact:hash(['item',ctx.item,bucket(url,original)]),group:original==='auto'?null:hash(['list',ctx.list,bucket(url,original)])}:{exact:null,group:null};}
+      function get(key){const v=key&&records.get(key);return v&&Date.now()-v.at<ttl?v:null;}
+      function save(){while(records.size>maxEntries)records.delete(records.keys().next().value);try{localStorage.setItem(storageKey,JSON.stringify([...records]));}catch(_){}}
+      function put(key,engine,format){if(key){records.delete(key);records.set(key,{engine,format,at:Date.now()});}}
+      function select(ctx,original,url,mode,makePlan){
+        const k=keys(ctx,original,url),entry=mode==='auto'?(get(k.exact)||get(k.group)):null;
+        // Only the very same content may override an ambiguous or previously incorrect hint.
+        const exact=mode==='auto'?get(k.exact):null;
+        let hint=exact?.format||original,order=makePlan(hint);
+        if(exact&&!order.includes(exact.engine)){hint=original;order=makePlan(hint);}
+        return {hint,order:entry&&order.includes(entry.engine)?[entry.engine,...order.filter(e=>e!==entry.engine)]:order};
+      }
+      function remember(ctx,original,url,mode,engine,format){
+        if(!ctx||mode!=='auto'||!engines.includes(engine)||!formats.includes(format))return;
+        const k=keys(ctx,original,url);put(k.exact,engine,format);
+        // Do not generalize a mismatched/unknown format across an entire catalogue.
+        if(original!=='auto'&&original===format)put(k.group,engine,format);save();
+      }
+      function forget(ctx,original,url,mode,engine){
+        if(!ctx||mode!=='auto')return;const k=keys(ctx,original,url);let changed=false;
+        for(const key of [k.exact,k.group])if(key&&records.get(key)?.engine===engine){records.delete(key);changed=true;}if(changed)save();
+      }
+      function observed(d){return ({m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file',mp3:'file',aac:'file'})[d]||null;}
+      function clear(){records.clear();try{localStorage.removeItem(storageKey);}catch(_){}}
+      return {context,select,remember,forget,observed,clear};
+    })();
     async function readCatalogResponse(response){
       try{const data=await response.json();if(!data||typeof data!=='object')throw Error('Resposta inválida');return data;}
       catch(_){throw Error([502,503,504].includes(response.status)?'Servidor temporariamente indisponível (HTTP '+response.status+'). Tente novamente.':'A importação foi interrompida antes de terminar. Tente novamente.');}
@@ -1121,8 +1162,9 @@
       const pl=getActivePlaylist();
       if(videoEl.id!=='epg-mini-player'&&['filmes','series'].includes(fullPlaylistQueue[fullPlaylistIndex]?.type))
         return attachVodPlayback(videoEl,fullPlaylistQueue[fullPlaylistIndex],pl,onReady,onError);
-      if(pl?.direct)return attachResolvedStream(videoEl,url,onReady,onError);
       const old=pl?.items?.find(x=>x.url===url);
+      const autoContext=playbackAuto.context(pl,old);
+      if(pl?.direct)return attachResolvedStream(videoEl,url,onReady,onError,autoContext);
       const source=temporaryPlaylistSources.get(pl?.id)||pl?.url;
       if(old && pl.id.startsWith('cloud-') && /^http:/i.test(url)){
         let stopped=false,engine=null,renewed=false;
@@ -1137,18 +1179,18 @@
           const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url.trim()));
           const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
           const hint=streamFormatHint(url);const format=hint==='hls'?'m3u8':hint==='dash'?'mpd':hint==='ts'?'mpegts':hint==='file'?'mp4':hint;
-          if(!stopped&&videoEl.isConnected){const address='https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format;if(videoEl.id==='epg-mini-player')setLiveGuideAddress(pl,old,address);engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});}
+          if(!stopped&&videoEl.isConnected){const address='https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format;if(videoEl.id==='epg-mini-player')setLiveGuideAddress(pl,old,address);engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));},autoContext);}
         };
         const fail=e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');};
         resolve().catch(fail);
         return {destroy(){stopped=true;if(engine)engine.destroy();}};
       }
       const canRefresh=old && (temporaryPlaylistSources.has(pl.id)||(typeof source==='string'&&/^https?:\/\//i.test(source)&&(pl.type!=='xc'||/get\.php/i.test(source)))) && (/^http:/i.test(url)||/https:\/\/lumiaplay-v40-homologacao\.onrender\.com\/stream\//i.test(url));
-      if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError);
+      if(!canRefresh)return attachResolvedStream(videoEl,url,onReady,onError,autoContext);
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
-      const play=(address)=>{if(stopped||!videoEl.isConnected)return;if(videoEl.id==='epg-mini-player')setLiveGuideAddress(pl,old,address);engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
+      const play=(address)=>{if(stopped||!videoEl.isConnected)return;if(videoEl.id==='epg-mini-player')setLiveGuideAddress(pl,old,address);engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);},autoContext);};
       const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
       if(temporaryPlaylistSources.has(pl.id)&&!restoredSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
@@ -1160,7 +1202,7 @@
     function isAuthorizedProxyMedia(u){return u.origin==='https://lumiaplay-v40-homologacao.onrender.com'&&/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname);}
     function openCurrentChannelVlc(){const v=document.getElementById('epg-mini-player');if(!/Android/i.test(navigator.userAgent)){showToast('A abertura externa do VLC está disponível no Android.','info');return;}let u;try{u=new URL(v?._authorizedMediaUrl||'');if(!isAuthorizedProxyMedia(u))throw Error();}catch(_){showToast('Aguarde a autorização do canal ou renove a lista.','error');return;}u.search='';u.hash='';const fallback=encodeURIComponent('https://play.google.com/store/apps/details?id=org.videolan.vlc');if(miniHls){miniHls.destroy();miniHls=null;}const status=document.getElementById('mini-status-label');if(status)status.textContent='Reprodução externa VLC';document.getElementById('mini-retry-channel')?.classList.remove('hidden');location.href='intent://'+u.host+u.pathname+'#Intent;scheme=https;action=android.intent.action.VIEW;type=video/*;package=org.videolan.vlc;S.browser_fallback_url='+fallback+';end';}
     function liveEnginePlan(hint,mode,preference,supported,proxy){
-      const primary=hint==='hls'?(supported.nativeHls?['native','hls']:['hls','native']):hint==='ts'||hint==='flv'?['ts','hls','native']:hint==='dash'?['dash','native']:hint==='file'?['native']:preference==='ts'?['ts','hls','native']:['hls','ts','native'];
+      const primary=hint==='hls'?(supported.nativeHls?['native','hls']:['hls','native']):hint==='ts'||hint==='flv'?['ts','hls','native']:hint==='dash'?['dash','native']:hint==='file'?['native']:preference==='ts'?['ts','hls','native','dash']:['hls','ts','native','dash'];
       const order=mode==='native'?['native',...primary]:mode==='ffmpeg'&&proxy&&['ts','flv'].includes(hint)?['ffmpeg',...primary]:primary;
       return [...new Set(order)].filter(k=>k==='native'||(k==='ffmpeg'?proxy&&supported.ts:supported[k]));
     }
@@ -1170,12 +1212,13 @@
       }catch(_){return null;}
     }
     function liveAccessFailure(status){return ({401:'Fornecedor retornou HTTP 401',403:'Fornecedor retornou HTTP 403',404:'Transmissão não encontrada (HTTP 404)',410:'Sessão expirada (HTTP 410)',429:'Limite de conexões (HTTP 429)'})[Number(status)]||null;}
-    function attachLiveStream(video,url,onReady,onError){
+    function attachLiveStream(video,url,onReady,onError,autoContext=null){
       let source;try{source=new URL(String(url).trim());if(source.protocol!=='https:'&&!(source.protocol==='http:'&&location.protocol==='http:'))throw Error();}catch(_){onError?.('Endereço de transmissão inválido ou HTTP sem proxy HTTPS.');return null;}
       const original=source.href,proxy=isAuthorizedProxyMedia(source),mode=managedPref('livePlayer',tvPrefs.livePlayer)||'auto',profile=liveBufferProfile(managedPref('liveBuffer',tvPrefs.liveBuffer));
       video._authorizedMediaUrl=proxy?original:'';
       const supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',nativeHls:!!video.canPlayType('application/vnd.apple.mpegurl')};
-      let hint=streamFormatHint(original),queue=liveEnginePlan(hint,mode,managedPref('streamFormat',tvPrefs.streamFormat),supported,proxy),attempted=new Set(),engine=null,epoch=0,timer=null,poll=null,waiting=false,disposed=false,finished=false,ready=false,gesture=false,pending=false,startedAt=0,progressAt=0,lastBuffer=0,lastTime=0,reconnects=0,errors=[];
+      const initialHint=streamFormatHint(original),plan=h=>liveEnginePlan(h,mode,managedPref('streamFormat',tvPrefs.streamFormat),supported,proxy),selected=playbackAuto.select(autoContext,initialHint,original,mode,plan);
+      let hint=selected.hint,queue=selected.order,attempted=new Set(),engine=null,epoch=0,timer=null,poll=null,waiting=false,disposed=false,finished=false,ready=false,gesture=false,pending=false,startedAt=0,progressAt=0,lastBuffer=0,lastTime=0,reconnects=0,errors=[];
       const status=t=>{if(video._audioStatus)video._audioStatus.textContent=t;};
       let listeners=[];
       function listen(name,fn){video.addEventListener(name,fn);listeners.push([name,fn]);}
@@ -1191,7 +1234,8 @@
         const denial=liveAccessFailure(info?.status)||liveAccessFailure(fresh?.status);if(denial){waiting=false;finish(denial);return;}
         if(fresh?.message){errors.push(fresh.message);if(/página ou documento|não vídeo/i.test(fresh.message)){waiting=false;finish(fresh.message);return;}}
         const detected=info?.media?.format;
-        if(detected==='m3u8')hint='hls';else if(['mpegts','flv','mpd','mp4','mkv','webm'].includes(detected))hint=detected==='mpegts'?'ts':detected==='mpd'?'dash':['mp4','mkv','webm'].includes(detected)?'file':detected;
+        if(playbackAuto.observed(detected))hint=playbackAuto.observed(detected);else if(!temporary&&hint!==initialHint)hint=initialHint;
+        if(!temporary)playbackAuto.forget(autoContext,initialHint,original,mode,kind);
         if((hint==='ts'||hint==='flv')&&!supported.ts&&!video.canPlayType('video/mp2t')){waiting=false;finish('MPEG-TS: biblioteca indisponível ou navegador sem suporte MSE. Tente VLC externo.');return;}
         const nextPlan=liveEnginePlan(hint,mode,managedPref('streamFormat',tvPrefs.streamFormat),supported,proxy);
         queue=[...new Set([...nextPlan,...queue])].filter(k=>!attempted.has(k));
@@ -1206,7 +1250,7 @@
         ready=false;gesture=false;pending=false;startedAt=progressAt=Date.now();lastBuffer=0;lastTime=0;
         const valid=()=>!disposed&&!finished&&token===epoch;
         const label={hls:'HLS',ts:'MPEG-TS',native:'HTML5',dash:'DASH',ffmpeg:'FFmpeg'}[kind];status('Conectando '+label+'…');video.preload='auto';
-        listen('playing',()=>{if(!valid())return;gesture=false;progressAt=Date.now();if(!ready){ready=true;onReady?.();}status('AO VIVO');});
+        listen('playing',()=>{if(!valid())return;gesture=false;progressAt=Date.now();if(!ready){ready=true;playbackAuto.remember(autoContext,initialHint,original,mode,kind,hint);onReady?.();}status('AO VIVO');});
         listen('loadeddata',()=>{if(valid())play();});
         listen('canplay',()=>{if(valid())play();});
         listen('error',()=>{if(!valid())return;const code=video.error?.code;fail(label+': '+(code===4?'fonte não suportada':code===3?'falha de decodificação':'erro de mídia '+(code||'?')),null,code===2);});
@@ -1331,14 +1375,14 @@
           if(!renewed&&!pl?.direct&&/HTTP\s*410\b/.test(String(reason))){
             renewed=true;engine?.destroy();engine=null;start(true).catch(fail);
           }else fail(vodError(reason));
-        },{movie:item.type==='filmes'});
+        },{movie:item.type==='filmes',autoContext:playbackAuto.context(pl,item)});
       }
       start().catch(fail);return {destroy(){stopped=true;starting++;engine?.destroy();}};
     }
-    function attachResolvedStream(videoEl,url,onReady,onError){
+    function attachResolvedStream(videoEl,url,onReady,onError,autoContext=null){
       if(managedLocked()){onError?.('Aparelho bloqueado pelo administrador.');return {destroy(){}};}
       const live=videoEl&&(videoEl.id==='epg-mini-player'||fullPlaylistQueue[fullPlaylistIndex]?.type==='canais');
-      return live?attachLiveStream(videoEl,url,onReady,onError):attachLegacyVodStream(videoEl,url,onReady,onError);
+      return live?attachLiveStream(videoEl,url,onReady,onError,autoContext):attachLegacyVodStream(videoEl,url,onReady,onError,{autoContext});
     }
     // ALVES PLAY VOD: same Video.js 8.24.2 as the owner's web player.
     // Only load it for VOD; live channels never instantiate it or load its assets.
@@ -1390,8 +1434,10 @@
       let url;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.hash||(location.protocol==='https:'&&u.protocol==='http:'))throw Error();url=u.href;}catch(_){onError?.('URL de reprodução inválida ou HTTP sem proxy HTTPS.');return null;}
       const hint=streamFormatHint(url),supported={hls:typeof Hls!=='undefined'&&Hls.isSupported(),ts:typeof mpegts!=='undefined'&&mpegts.isSupported(),dash:typeof dashjs!=='undefined',alves:typeof window!=='undefined'&&typeof window.videojs==='function'&&typeof document.createElement==='function'};
       const movie=!!options.movie,proxyMovie=movie&&!!vodProxyKey(url);video._movieCompatibility=false;
-      const plan=kind=>managedPref('vodPlayer',tvPrefs.vodPlayer)==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['alves','native','hls','ts']:['alves','hls','native','ts']):kind==='ts'||kind==='flv'?['alves','ts','native','hls']:kind==='dash'?['dash','native']:kind==='file'?['alves','native']:['alves','native','hls','ts','dash'];
-      let queue=plan(hint).filter(k=>k==='native'||supported[k]),attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=hint;
+      const mode=managedPref('vodPlayer',tvPrefs.vodPlayer)||'auto',autoContext=options.autoContext||null;
+      const plan=kind=>mode==='native'?['native']:kind==='hls'?(video.canPlayType('application/vnd.apple.mpegurl')?['alves','native','hls','ts']:['alves','hls','native','ts']):kind==='ts'||kind==='flv'?['alves','ts','native','hls']:kind==='dash'?['dash','native']:kind==='file'?['alves','native']:['alves','native','hls','ts','dash'];
+      const selected=playbackAuto.select(autoContext,hint,url,mode,h=>plan(h).filter(k=>k==='native'||supported[k]));
+      let queue=selected.order,attempted=new Set(),engine=null,epoch=0,timer=null,disposed=false,finished=false,waiting=false,ready=false,pending=false,gesture=false,events=[],kind='',actualHint=selected.hint;
       const prompt=document.getElementById('full-start-audio');
       function listen(name,fn){events.push([name,fn]);video.addEventListener(name,fn);}
       function clean(){epoch++;clearTimeout(timer);for(const [name,fn] of events)video.removeEventListener(name,fn);events=[];if(engine){try{engine.destroy();}catch(_){}engine=null;}try{video.pause();video.removeAttribute('src');video.load();}catch(_){}prompt?.classList.add('hidden');}
@@ -1416,8 +1462,9 @@
         if(access.includes(code)){waiting=false;finish(code===410?'Sessão expirada (HTTP 410)':info?.code==='INVALID_ORIGIN'?'Origem do aplicativo não autorizada (HTTP 403)':movie&&code===403?'Fornecedor recusou acesso ao filme (HTTP 403). Verifique a autorização de filmes com o fornecedor.':recent?.message||('Acesso à mídia recusado (HTTP '+code+')'));return;}
         if(recent?.message&&/não vídeo|documento/i.test(recent.message)){waiting=false;finish(recent.message);return;}
         const detected=info?.media?.format;
-        const actual={m3u8:'hls',mpegts:'ts',flv:'flv',mpd:'dash',mp4:'file',mkv:'file',webm:'file'}[detected];
-        if(actual){actualHint=actual;queue=[...new Set([...plan(actual),...queue])].filter(k=>!attempted.has(k)&&(k==='native'||supported[k]));}
+        const actual=playbackAuto.observed(detected);
+        playbackAuto.forget(autoContext,hint,url,mode,kind);
+        if(actual||actualHint!==hint){actualHint=actual||hint;queue=[...new Set([...plan(actualHint),...queue])].filter(k=>!attempted.has(k)&&(k==='native'||supported[k]));}
         if(hint==='auto'&&!actual&&!queue.length&&managedPref('vodPlayer',tvPrefs.vodPlayer)!=='native')queue=['hls','ts','dash'].filter(k=>supported[k]&&!attempted.has(k));
         const mkvHint=new URL(url).searchParams.get('format')==='mkv';
         if(proxyMovie&&managedPref('vodPlayer',tvPrefs.vodPlayer)!=='native'&&!attempted.has('movieCompat')&&info&&!recent&&((detected==='mkv')||(!detected&&mkvHint))&&/codec|decodifica|formato/i.test(reason))queue=['movieCompat',...queue];
@@ -1430,7 +1477,7 @@
         const valid=()=>!disposed&&!finished&&token===epoch;
         listen('loadeddata',()=>{if(valid())play();});
         listen('canplay',()=>{if(valid())play();});
-        listen('playing',()=>{if(!valid())return;gesture=false;clearTimeout(timer);if(prompt){if(video._autoMuted&&activeVodMedia(video).muted){prompt.textContent='🔊 Ativar som';prompt.classList.remove('hidden');}else prompt.classList.add('hidden');}if(!ready){ready=true;onReady?.();}});
+        listen('playing',()=>{if(!valid())return;gesture=false;clearTimeout(timer);if(prompt){if(video._autoMuted&&activeVodMedia(video).muted){prompt.textContent='🔊 Ativar som';prompt.classList.remove('hidden');}else prompt.classList.add('hidden');}if(!ready){ready=true;playbackAuto.remember(autoContext,hint,url,mode,kind,actualHint);onReady?.();}});
         listen('error',()=>{if(valid())fail(video.error?.code===3?'Falha na decodificação do vídeo':video.error?.code===4?'Formato ou codec não suportado pelo navegador':'Erro de mídia');});
         timer=setTimeout(()=>{if(valid()&&!ready)fail('Tempo excedido ao carregar o vídeo');},20000);
         try{
@@ -2642,7 +2689,7 @@
       'Preferência de fluxo salva':['Preferência de transmissão guardada','Stream preference saved','Preferencia guardada','Préférence enregistrée','Preferenza salvata','Streampräferenz gespeichert','تم حفظ تفضيل البث']
     };
     Object.assign(settingText,generalInfoText);
-    const LUMIA_WEB_VERSION='V43.5';
+    const LUMIA_WEB_VERSION='V43.6';
     function renderGeneralOverview(panel){
       const addGroup=(title,entries)=>{
         const section=document.createElement('section');section.className='settings-info-group';
@@ -2705,7 +2752,7 @@
       const option=(label,key,value)=>{const b=document.createElement('button');b.className='tv-focusable block w-full text-left px-4 py-3 mb-2 rounded-xl border border-white/25 '+(tvPrefs[key]===value?'bg-white text-slate-950':'bg-white/10');b.textContent=tr(label);b.onclick=()=>setTvPref(key,value);panel.appendChild(b);};
       if(settingsSection===1){option('Original','theme','original');option('Escuro','theme','dark');option('Azul','theme','blue');}
       
-      else if(settingsSection===16){note('Player de canal:');option('Player HTML5','livePlayer','auto');option('Player nativo','livePlayer','native');option('FFmpeg (experimental)','livePlayer','ffmpeg');note('FFmpeg: apenas TS/FLV pelo proxy, uma conversão simultânea, sessões de até 15 minutos.');note('Buffer dos canais ao vivo (memória temporária):');option('Rápido (sem espera adicional)','liveBuffer','fast');option('Estável (4 segundos)','liveBuffer','stable');option('Ampliado (8 segundos)','liveBuffer','large');note('Player VOD:');option('Player HTML5','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo nativo utiliza a reprodução direta do navegador da TV. A integração com o player do sistema depende do fabricante.');}
+      else if(settingsSection===16){note('Player de canal:');option('Automático','livePlayer','auto');option('Player nativo','livePlayer','native');option('FFmpeg (experimental)','livePlayer','ffmpeg');note('FFmpeg: apenas TS/FLV pelo proxy, uma conversão simultânea, sessões de até 15 minutos.');note('Buffer dos canais ao vivo (memória temporária):');option('Rápido (sem espera adicional)','liveBuffer','fast');option('Estável (4 segundos)','liveBuffer','stable');option('Ampliado (8 segundos)','liveBuffer','large');note('Player VOD:');option('Automático','vodPlayer','auto');option('Player nativo','vodPlayer','native');note('O modo automático seleciona o mecanismo pelo formato e aprende com reproduções neste aparelho. O modo nativo usa o navegador da TV.');const clear=document.createElement('button');clear.className='tv-focusable block w-full text-left px-4 py-3 mb-2 rounded-xl border border-white/25 bg-white/10';clear.textContent=tr('Limpar memória do player automático');clear.onclick=()=>{playbackAuto.clear();showToast(tr('Memória do player limpa. As listas foram mantidas.'),'success');};panel.appendChild(clear);}
       else if(settingsSection===4){
         const pl=getActivePlaylist();
         const id=String(pl && pl.id || '');
