@@ -12,6 +12,9 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
 
  const supplier=http.createServer((req,res)=>{
    const u=new URL(req.url,provider);
+   if(!['/catalog.m3u','/get.php','/player_api.php'].includes(u.pathname)&&req.headers.accept!=='*/*'){
+     return res.writeHead(404).end('Fixture requires an explicit media Accept header');
+   }
    if(u.pathname==='/catalog.m3u')return res.writeHead(200,{'content-type':'text/plain'}).end('#EXTM3U\n#EXTINF:-1,Canal HLS\n'+provider+'/live.m3u8\n#EXTINF:-1,Canal TS\n'+provider+'/clip.ts');
    if(u.pathname==='/live.m3u8')return res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl'}).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nclip.ts\n#EXT-X-ENDLIST');
    if(u.pathname==='/clip.ts')return res.writeHead(200,{'content-type':'video/mp2t','content-length':ts.length}).end(ts);
