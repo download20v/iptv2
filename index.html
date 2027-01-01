@@ -2392,7 +2392,7 @@
           urlLabel = document.getElementById('new-pl-url').value.trim();
           direct=false;
           temporarySource=urlLabel;
-          setLoaderStatus('Importando lista pelo servidor seguro…');
+          setLoaderStatus('Importando lista pelo servidor seguro… Fornecedores lentos podem levar até cerca de 1 minuto.');
           const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlLabel})});
           const result=await readCatalogResponse(response);
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
@@ -2448,7 +2448,7 @@
         showToast(`"${name}" carregada com ${finalItems.length} itens${parsedItems.length>finalItems.length?' (limite atingido)':''}!`);
         navigateTo('catalog', { catalogType: firstCatalog });
       } catch (err) {
-        const reason=String(err?.message||'Falha na importação');const denied=/Fornecedor retornou HTTP (401|403)/.test(reason);const limited=/HTTP 429|Limite temporário/i.test(reason);const status=denied?reason.match(/(401|403)/)[1]:null;const detail=status==='403'?'O fornecedor recusou a solicitação de catálogo (HTTP 403). Se a lista funciona em outro aplicativo, confirme com o fornecedor se o acesso pelo servidor Render e pelo LumiaPlay é autorizado. A causa exata da recusa não foi informada. Nenhuma troca automática de rota foi realizada.':status==='401'?'O fornecedor não autorizou a conta (HTTP 401). Confira usuário, senha e validade do acesso.':limited?'Limite temporário de solicitações. Tente novamente mais tarde.':reason==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':reason;
+        const reason=String(err?.message||'Falha na importação');const denied=/Fornecedor retornou HTTP (401|403)/.test(reason);const limited=/HTTP 429|Limite temporário/i.test(reason);const status=denied?reason.match(/(401|403)/)[1]:null;const detail=status==='403'?'O fornecedor recusou a solicitação de catálogo (HTTP 403). Se a lista funciona em outro aplicativo, confirme com o fornecedor se o acesso pelo servidor Render e pelo LumiaPlay é autorizado. A causa exata da recusa não foi informada. Nenhuma troca automática de rota foi realizada.':status==='401'?'O fornecedor não autorizou a conta (HTTP 401). Confira usuário, senha e validade do acesso.':limited?'Limite temporário de solicitações. Tente novamente mais tarde.':/^(?:Timeout|Tempo de resposta do fornecedor excedido)$/.test(reason)?'O fornecedor não respondeu dentro do prazo. Confira se a lista está ativa e tente novamente ou confirme a disponibilidade com o fornecedor.':reason==='Failed to fetch'?'Servidor intermediário inacessível. Tente novamente.':reason;
         if(errorEl){errorEl.textContent=detail;errorEl.classList.remove('hidden');}showToast(denied?'Fornecedor recusou o acesso à lista.':limited?'Limite temporário de solicitações.':'Não foi possível importar a lista.', 'error');
         if (statusEl) statusEl.classList.add('hidden');
       } finally {
@@ -2642,7 +2642,7 @@
       'Preferência de fluxo salva':['Preferência de transmissão guardada','Stream preference saved','Preferencia guardada','Préférence enregistrée','Preferenza salvata','Streampräferenz gespeichert','تم حفظ تفضيل البث']
     };
     Object.assign(settingText,generalInfoText);
-    const LUMIA_WEB_VERSION='V43.3';
+    const LUMIA_WEB_VERSION='V43.4';
     function renderGeneralOverview(panel){
       const addGroup=(title,entries)=>{
         const section=document.createElement('section');section.className='settings-info-group';

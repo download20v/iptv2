@@ -47,12 +47,12 @@ test('HTTP XC catalog, seasons, MP4 Range, HLS and MPEG-TS live channels, suppli
    res.writeHead(404).end();
  });
  const port=await listen(supplier),srcFile=path.resolve(__dirname,'../stream-proxy/server.cjs'),source=fs.readFileSync(srcFile,'utf8');
- const original="async function follow(raw,range,signal,accept){";
+ const original="async function follow(raw,range,signal,accept,timeoutMs=20000){";
  assert(source.includes(original));assert(source.includes('.listen(process.env.PORT||10000);'));
- const injected=source.replace("const {resolveXcCode,XcCodeError}=require('./xc-code.cjs');", "const {resolveXcCode:checkCode,XcCodeError}=require('./xc-code.cjs'); const resolveXcCode=b=>checkCode(b,async (url,opt)=>JSON.parse(opt.body).code==='012345'?Response.json({ok:true,server:'https://fixture.example'}):new Response(null,{status:403}));").replace("const staging=require('./staging.cjs').createStaging({origin});","const staging=async()=>false;").replace(original,`async function follow(raw,range,signal,accept){
+ const injected=source.replace("const {resolveXcCode,XcCodeError}=require('./xc-code.cjs');", "const {resolveXcCode:checkCode,XcCodeError}=require('./xc-code.cjs'); const resolveXcCode=b=>checkCode(b,async (url,opt)=>JSON.parse(opt.body).code==='012345'?Response.json({ok:true,server:'https://fixture.example'}):new Response(null,{status:403}));").replace("const staging=require('./staging.cjs').createStaging({origin});","const staging=async()=>false;").replace(original,`async function follow(raw,range,signal,accept,timeoutMs=20000){
  const u=new URL(raw);if(u.origin!==${JSON.stringify(provider)})throw Error('Test fixture target not allowed');
  return new Promise((resolve,reject)=>{const req=http.get({hostname:'127.0.0.1',port:${port},path:u.pathname+u.search,signal,headers:{...(range?{Range:range}:{}),...(accept?{Accept:accept}:{})}},res=>resolve({req,res,u}));req.on('error',reject);});
- } async function originalFollow(raw,range,signal,accept){`).replace('http.createServer(async(req,res)=>','module.exports=http.createServer(async(req,res)=>').replace('.listen(process.env.PORT||10000);','.listen(0,"127.0.0.1");');
+ } async function originalFollow(raw,range,signal,accept,timeoutMs=20000){`).replace('http.createServer(async(req,res)=>','module.exports=http.createServer(async(req,res)=>').replace('.listen(process.env.PORT||10000);','.listen(0,"127.0.0.1");');
  const mod=new Module(srcFile,module);mod.filename=srcFile;mod.paths=Module._nodeModulePaths(path.dirname(srcFile));let server;
  try{
    mod._compile(injected,srcFile);server=mod.exports;if(!server.listening)await new Promise(r=>server.once('listening',r));
