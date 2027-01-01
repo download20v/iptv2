@@ -270,6 +270,15 @@
     .live-channel-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .live-preview { flex:0 0 auto; width:100%; aspect-ratio:16/9; max-height:58%; min-height:0; }
     .live-preview video { object-fit:contain; }
+    .live-program-guide { min-height:0; flex:1 1 0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+    .live-program-card { background:rgba(15,23,42,.55); border:1px solid rgba(255,255,255,.17); border-radius:12px; padding:10px 12px; }
+    .live-program-card.is-current { background:linear-gradient(110deg,rgba(8,145,178,.26),rgba(49,46,129,.45)); border-color:rgba(103,232,249,.7); }
+    .live-program-title { overflow-wrap:anywhere; }
+    .live-program-description { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+    .live-program-progress { height:5px; background:rgba(255,255,255,.2); border-radius:99px; overflow:hidden; }
+    .live-program-progress > span { display:block; height:100%; background:#67e8f9; }
+    @media(max-width:700px) { .live-program-guide { flex:0 0 auto; overflow:visible; } .live-program-card { padding:8px; } }
+
     .live-channel-scroll,.live-category-scroll { min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; }
     .live-channel-scroll .tv-focusable:focus,.live-channel-scroll .tv-focusable.is-focused,.live-category-scroll .tv-focusable:focus,.live-category-scroll .tv-focusable.is-focused { transform:none; outline-offset:-2px; }
     @media (max-width:900px) and (min-width:701px) { .live-layout { grid-template-columns:minmax(110px,22%) minmax(120px,24%) minmax(0,1fr) 42px; } .live-categories,.live-channels,.live-player-panel { padding:7px; } }
@@ -1128,7 +1137,7 @@
           const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url.trim()));
           const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('').slice(0,48);
           const hint=streamFormatHint(url);const format=hint==='hls'?'m3u8':hint==='dash'?'mpd':hint==='ts'?'mpegts':hint==='file'?'mp4':hint;
-          if(!stopped&&videoEl.isConnected)engine=attachResolvedStream(videoEl,'https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});
+          if(!stopped&&videoEl.isConnected){const address='https://lumiaplay-v40-homologacao.onrender.com/stream/'+session+'/'+hash+'?format='+format;if(videoEl.id==='epg-mini-player')setLiveGuideAddress(pl,old,address);engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(!renewed&&/HTTP 410/.test(reason)){renewed=true;if(playbackImports.get(key)===cached)playbackImports.delete(key);resolve().catch(fail);return;}fail(Error(reason));});}
         };
         const fail=e=>{if(!stopped&&onError)onError(e.message||'Falha na sessão da nuvem');};
         resolve().catch(fail);
@@ -1139,7 +1148,7 @@
       let stopped=false,engine=null,retried=false;
       const key=pl.id,initialHint=streamFormatHint(url);
       const alternative=old.type==='canais'?(initialHint==='hls'?'mpegts':initialHint==='ts'?'m3u8':preferredXcOutput()):undefined;
-      const play=(address)=>{if(stopped||!videoEl.isConnected)return;engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
+      const play=(address)=>{if(stopped||!videoEl.isConnected)return;if(videoEl.id==='epg-mini-player')setLiveGuideAddress(pl,old,address);engine=attachResolvedStream(videoEl,address,onReady,reason=>{if(stopped)return;if(retried||/^FFmpeg:/.test(String(reason))||/HTTP (401|403|404|429)\b/.test(String(reason))){if(onError)onError(reason);return;}retried=true;playbackImports.delete(key);if(engine)engine.destroy();refresh(alternative);});};
       const refresh=async(output)=>{try{let cached=playbackImports.get(key);if(!cached||cached.output!==output||Date.now()-cached.time>3600000){const promise=importPlaybackSource(source,output);cached={time:Date.now(),promise,output};playbackImports.set(key,cached);promise.catch(()=>{if(playbackImports.get(key)===cached)playbackImports.delete(key);});}const items=await cached.promise;if(stopped)return;const matches=items.filter(x=>x.name===old.name&&x.category===old.category&&x.type===old.type);const match=matches.length===1?matches[0]:matches.find(x=>x.number===old.number);if(!match)throw Error('Conteúdo não encontrado na lista atualizada');play(match.url);}catch(e){if(!stopped&&onError)onError(e.message||'Falha ao atualizar lista');}};
       if(temporaryPlaylistSources.has(pl.id)&&!restoredSources.has(pl.id))play(url);else refresh();
       return {destroy(){stopped=true;if(engine)engine.destroy();}};
@@ -1642,15 +1651,9 @@
       window._liveVisibleLimit = Math.max(80,window._liveVisibleLimit||80,activeIndex+1);
       activeLiveChannelId = currentChannel.id;
 
-      const allEpg=(currentChannel.epg||[]).filter(p=>Number.isFinite(p.startMs)&&Number.isFinite(p.endMs));
-      const offset=allEpg[0]?.offset,days=epgDays(offset);
+      const days=epgDays((currentChannel.epg||[])[0]?.offset);
       if(!days.some(d=>d.key===selectedEpgDay))selectedEpgDay=days[0].key;
-      const now=Date.now(),formatProgram=p=>({...p,start:epgClock(p.startMs,p.offset),end:epgClock(p.endMs,p.endOffset),live:p.startMs<=now&&p.endMs>now});
-      const epgList=allEpg.filter(p=>epgDateKey(p.startMs,p.offset)<=selectedEpgDay&&epgDateKey(p.endMs-1,p.endOffset)>=selectedEpgDay).map(formatProgram);
-      const liveProgram=allEpg.find(p=>p.startMs<=now&&p.endMs>now);
-      const currentShow=liveProgram?formatProgram(liveProgram):{start:'—',end:'—',title:'Programação não fornecida'};
-      const nowTime = epgClock(now,offset);
-
+      const nowTime=epgClock(Date.now(),(currentChannel.epg||[])[0]?.offset);
       const markup = `
         <div class="w-full h-full flex flex-col overflow-hidden relative screen-animate">
           <div class="festive-snow absolute inset-0 z-0"></div>
@@ -1757,7 +1760,7 @@
                     />
                     <div class="min-w-0">
                       <h2 class="text-sm md:text-lg font-black text-white uppercase truncate">${sportsEscape(currentChannel.name)}</h2>
-                      <p class="text-xs text-white/85 font-semibold truncate">${currentShow.start} - ${currentShow.end} ${sportsEscape(currentShow.title)}</p>
+
                     </div>
                   </div>
 
@@ -1770,22 +1773,9 @@
                 </div>
               </div>
 
-              <!-- Lista EPG Inferior -->
-              <div class="flex-1 mt-3 overflow-y-auto no-scrollbar space-y-2 pr-0.5">
-                ${(tvPrefs.showFocusedEpg===false?[]:epgList).map(prog => `
-                  <button
-                    tabindex="0"
-                    onclick="openFullscreenPlayer(window._liveQueue, ${activeIndex})"
-                    class="tv-focusable w-full px-4 py-2.5 rounded-xl flex items-center justify-between text-left border-2 ${
-                      prog.live ? 'bg-slate-900/95 border-white text-white shadow-lg' : 'bg-white/[0.05] hover:bg-white/10 border-white/10 text-white/85'
-                    }">
-                    <div class="flex items-center gap-3 min-w-0 pr-3">
-                      <span class="w-3 h-3 rounded-full shrink-0 ${prog.live ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-slate-400/50'}"></span>
-                      <span class="text-xs md:text-sm font-extrabold truncate">${sportsEscape(prog.title)}</span>
-                    </div>
-                    <span class="text-xs font-bold font-mono text-white/90 shrink-0">${prog.start} : ${prog.end}</span>
-                  </button>
-                `).join('')}
+              <!-- Guia atualizado separadamente, sem recriar o player. -->
+              <div id="live-program-guide" class="live-program-guide mt-3 space-y-2 pr-0.5" data-tv-scroll>
+                ${liveGuideMarkup(currentChannel,null)}
               </div>
             </section>
 
@@ -1796,7 +1786,7 @@
                 ${days.map(d => `
                   <button
                     tabindex="0"
-                    onclick="selectedEpgDay = '${d.key}'; renderLiveTvEpgScreen(document.getElementById('app-main'))"
+                    data-epg-day="${d.key}" aria-pressed="${selectedEpgDay===d.key}" onclick="selectLiveGuideDay('${d.key}')"
                     class="tv-focusable w-full max-w-[50px] py-2 rounded-xl flex flex-col items-center border-2 ${
                       selectedEpgDay === d.key ? 'bg-white/15 border-white text-white' : 'border-transparent text-white/70 hover:bg-white/10'
                     }">
@@ -1830,6 +1820,7 @@
       const catsScroller=container.querySelector('.live-category-scroll'),channelsScroller=container.querySelector('.live-channel-scroll');
       if(catsScroller)catsScroller.scrollTop=categoryScroll;if(channelsScroller)channelsScroller.scrollTop=channelScroll;
       window._liveQueue = filtered;
+      setLiveGuideAddress(pl,currentChannel,liveGuideContext?.pl===pl&&liveGuideContext?.channel===currentChannel?liveGuideContext.address:currentChannel.url);
       window._liveCategories=categoriesList.map(cat=>cat.id);
       if(!keepChannelNodes)requestAnimationFrame(()=>{if(!container.isConnected||currentScreen!=='catalog'||catalogType!=='canais'||!document.getElementById('video-player-overlay').classList.contains('hidden'))return;const nodes=Array.from(container.querySelectorAll('[data-live-focus]'));const target=nodes.find(el=>el.dataset.liveFocus===previousFocus)||nodes.find(el=>el.dataset.liveFocus==='channel-'+activeIndex);if(target)setFocusedElement(target);});
       if (miniHls) {
@@ -2395,7 +2386,7 @@
 
       try {
         let parsedItems = [];
-        let urlLabel = '', temporarySource=null,direct=false;
+        let urlLabel = '', temporarySource=null,direct=false,advertisedGuide='';
 
         if (addPlaylistMode === 'm3u') {
           urlLabel = document.getElementById('new-pl-url').value.trim();
@@ -2406,6 +2397,7 @@
           const result=await readCatalogResponse(response);
           if(!response.ok||!result.playlist)throw Error(result.error||'Falha na importação');
           parsedItems=parseM3UText(result.playlist);
+          advertisedGuide=playlistGuideUrl(result.playlist,temporarySource);
           if(result.warnings?.length)showToast('Catálogo parcial: '+result.warnings.join(', ')+'.','info');
         } else if (addPlaylistMode === 'xc') {
           const code = document.getElementById('new-xc-code').value.trim();
@@ -2449,7 +2441,7 @@
         if(temporarySource){temporaryPlaylistSources.set(newPl.id,temporarySource);restoredSources.delete(newPl.id);}
         appState.activePlaylistId = newPl.id;
         await persistImportedLists();
-        const epgSource=document.getElementById('new-pl-epg')?.value.trim();
+        const epgSource=document.getElementById('new-pl-epg')?.value.trim()||advertisedGuide;
         if(epgSource)importXmltv(newPl,epgSource).then(n=>showToast(n+' programas importados.')).catch(e=>showToast('EPG: '+e.message,'error'));
         selectedCategory = 'TODOS';
         activeLiveChannelId = null;
@@ -2495,13 +2487,98 @@
     function localizeGeneral(root){const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);for(let n=walker.nextNode();n;n=walker.nextNode()){const s=n.nodeValue.trim();if(s&&Object.prototype.hasOwnProperty.call(settingText,s))n.nodeValue=n.nodeValue.replace(s,tr(s));}for(const el of root.querySelectorAll('[placeholder]'))el.placeholder=tr(el.placeholder);}
     function currentLocale(){return Object.prototype.hasOwnProperty.call(languageNames,managedPref('language',tvPrefs.language))?managedPref('language',tvPrefs.language):'pt-BR';}
     function formatAppClock(date){const opts={hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12'};if(['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone))opts.timeZone=tvPrefs.timeZone;return date.toLocaleTimeString(currentLocale(),opts);}
+    const liveGuideCache=new Map();
+    let liveGuideContext=null,liveGuideTimer=null,liveGuideRequest=null;
+    function playlistGuideUrl(raw,source){
+      const header=String(raw||'').slice(0,65536).split(/\r?\n/,1)[0];
+      const value=/(?:^|\s)(?:x-tvg-url|url-tvg|tvg-url)="([^"]+)"/i.exec(header)?.[1];
+      if(!value)return '';
+      try{const u=new URL(value.split(',')[0].trim(),typeof source==='string'?source:undefined);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&!u.hash?u.href:'';}catch(_){return '';}
+    }
+    function liveGuideKey(address){
+      try{const u=new URL(address);return u.origin===location.origin&&/^\/stream\/[a-f0-9]{48}\/[a-f0-9]{48}$/.test(u.pathname)?u.pathname.replace('/stream/','/guide/'):'';}catch(_){return '';}
+    }
+    function liveGuidePrograms(channel,entry,now=Date.now()){
+      const manual=Array.isArray(channel?.epg)?channel.epg:[];
+      const supplied=Array.isArray(entry?.programs)?entry.programs:[];
+      const seen=new Set();
+      return [...supplied,...manual].filter(p=>{
+        if(!p||!p.title||!Number.isFinite(p.startMs)||!Number.isFinite(p.endMs)||p.endMs<=p.startMs||p.endMs<now-86400000||p.startMs>now+8*86400000)return false;
+        const key=JSON.stringify([p.startMs,p.endMs,p.title]);if(seen.has(key))return false;seen.add(key);return true;
+      }).sort((a,b)=>a.startMs-b.startMs||a.endMs-b.endMs);
+    }
+    function liveGuideMarkup(channel,entry,now=Date.now()){
+      if(tvPrefs.showFocusedEpg===false)return '';
+      const programs=liveGuidePrograms(channel,entry,now),offset=programs[0]?.offset,today=epgDateKey(now,offset),day=selectedEpgDay||today;
+      const live=programs.filter(p=>p.startMs<=now&&p.endMs>now).sort((a,b)=>b.startMs-a.startMs||a.endMs-b.endMs)[0];
+      const selected=programs.filter(p=>epgDateKey(p.startMs,p.offset)<=day&&epgDateKey(p.endMs-1,p.endOffset)>=day);
+      const upcoming=(day===today?programs.filter(p=>p.startMs>now&&p.startMs<now+86400000):selected).slice(0,24);
+      const card=(p,current)=>{
+        const pct=Math.max(0,Math.min(100,Math.round((now-p.startMs)/(p.endMs-p.startMs)*100)));
+        return `<article tabindex="0" data-guide-card="${p.startMs}-${p.endMs}" class="tv-focusable live-program-card ${current?'is-current':''}"><div class="flex flex-wrap items-center gap-2 text-xs font-bold ${current?'text-cyan-200':'text-white/80'}"><span>${current?'● Agora':''}</span><span class="tabular-nums">${day===today&&epgDateKey(p.startMs,p.offset)>today?epgDateKey(p.startMs,p.offset).slice(8)+'/'+epgDateKey(p.startMs,p.offset).slice(5,7)+' · ':''}${sportsEscape(epgClock(p.startMs,p.offset))} – ${sportsEscape(epgClock(p.endMs,p.endOffset))}</span></div><p class="live-program-title text-sm font-extrabold mt-1 text-white">${sportsEscape(p.title)}</p>${p.description?`<p class="live-program-description text-xs text-white/80 mt-1">${sportsEscape(p.description)}</p>`:''}${current?`<div class="live-program-progress mt-2" role="progressbar" aria-label="Progresso do programa" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>`:''}</article>`;
+      };
+      const empty=entry?.state==='loading'?'Carregando programação…':entry?.state==='denied'?'O fornecedor não autorizou o guia.':entry?.state==='error'?'Guia temporariamente indisponível.':entry?.state==='expired'?'Aguardando renovação da lista.':entry?.state==='unsupported'?'Programação não disponibilizada pelo fornecedor. Você pode importar um guia XMLTV nas configurações.':entry?'Programação não disponibilizada pelo fornecedor.':'Consultando a programação…';
+      if(!programs.length)return `<h3 class="font-extrabold text-sm">Programação do canal</h3><p class="live-program-card text-xs text-white/80" role="status">${empty}</p>`;
+      const head=day===today?'Próximos programas':'Programação do dia';
+      return `<h3 class="font-extrabold text-sm">Programação do canal</h3>${day===today?(live?card(live,true):'<p class="text-xs text-white/70">Programa atual não informado.</p>'):''}<h4 class="text-xs font-bold text-white/85 pt-1">${head}</h4>${upcoming.length?upcoming.map(p=>card(p,false)).join(''):'<p class="live-program-card text-xs text-white/75">Nenhum próximo programa informado para esta data.</p>'}`;
+    }
+    function refreshVisibleLiveGuide(){
+      const area=document.getElementById('live-program-guide'),ctx=liveGuideContext;
+      if(!area||!ctx||ctx.pl.id!==getActivePlaylist()?.id||ctx.channel.id!==activeLiveChannelId)return;
+      const entry=ctx.key?liveGuideCache.get(ctx.key):{state:'unsupported'};
+      const markup=liveGuideMarkup(ctx.channel,entry);
+      if(area._guideMarkup!==markup){const scroll=area.scrollTop,focus=area.contains(document.activeElement)?document.activeElement.dataset.guideCard:null;area.innerHTML=markup;area._guideMarkup=markup;area.scrollTop=scroll;if(focus){const replacement=Array.from(area.querySelectorAll('[data-guide-card]')).find(el=>el.dataset.guideCard===focus);if(replacement)setFocusedElement(replacement);}}
+      // Only refresh a transient/expired cache while its channel remains visible.
+      if(ctx.key&&tvPrefs.showFocusedEpg!==false&&(!entry||entry.until<=Date.now())&&!liveGuideTimer&&!liveGuideRequest)scheduleLiveGuide(ctx);
+    }
+    function selectLiveGuideDay(day){
+      selectedEpgDay=day;
+      for(const b of document.querySelectorAll('[data-epg-day]')){
+        const active=b.dataset.epgDay===day;b.setAttribute('aria-pressed',String(active));
+        for(const c of ['bg-white/15','border-white','text-white'])b.classList.toggle(c,active);
+        for(const c of ['border-transparent','text-white/70'])b.classList.toggle(c,!active);
+      }
+      refreshVisibleLiveGuide();
+    }
+    function setLiveGuideAddress(pl,channel,address){
+      if(!pl||!channel||channel.type!=='canais'||activeLiveChannelId!==channel.id||getActivePlaylist()?.id!==pl.id)return;
+      const key=liveGuideKey(address),previous=liveGuideContext;
+      if(previous?.pl===pl&&previous?.channel===channel&&previous.key===key){refreshVisibleLiveGuide();return;}
+      clearTimeout(liveGuideTimer);liveGuideTimer=null;
+      if(liveGuideRequest){const old=liveGuideRequest;old.controller.abort();liveGuideRequest=null;if(liveGuideCache.get(old.key)===old.loading)liveGuideCache.delete(old.key);}
+      liveGuideContext={pl,channel,key,address};refreshVisibleLiveGuide();
+    }
+    function scheduleLiveGuide(ctx){
+      liveGuideTimer=setTimeout(async()=>{
+        liveGuideTimer=null;
+        if(liveGuideContext!==ctx||!document.getElementById('live-program-guide')||tvPrefs.showFocusedEpg===false)return;
+        const controller=new AbortController(),request={controller,key:ctx.key,loading:null};liveGuideRequest=request;
+        const timer=setTimeout(()=>controller.abort(),15000);
+        const existing=liveGuideCache.get(ctx.key);
+        request.loading={state:'loading',programs:existing?.programs||[],until:Infinity};liveGuideCache.set(ctx.key,request.loading);refreshVisibleLiveGuide();
+        let entry;
+        try{
+          const response=await fetch(ctx.key,{signal:controller.signal,credentials:'same-origin',cache:'no-store'});
+          if(response.status===401||response.status===403)entry={state:'denied',until:Infinity,programs:[]};
+          else if(response.status===410)entry={state:'expired',until:Infinity,programs:[]};
+          else if(!response.ok)entry={state:'error',until:Date.now()+120000,programs:[]};
+          else{const data=await response.json(),programs=Array.isArray(data.programs)?data.programs.slice(0,24):[];entry={state:programs.length?'ready':'unsupported',programs,until:Date.now()+(programs.length?300000:900000)};}
+        }catch(_){entry={state:'error',until:Date.now()+120000,programs:[]};}
+        finally{clearTimeout(timer);}
+        if(liveGuideRequest!==request){if(liveGuideCache.get(ctx.key)===request.loading)liveGuideCache.delete(ctx.key);return;}
+        liveGuideRequest=null;
+        liveGuideCache.delete(ctx.key);liveGuideCache.set(ctx.key,entry);
+        while(liveGuideCache.size>100)liveGuideCache.delete(liveGuideCache.keys().next().value);
+        refreshVisibleLiveGuide();
+      },700);
+    }
     function xmltvTime(value){const m=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-])(\d{2})(\d{2})$/.exec(String(value||'').trim());if(!m)return null;const offset=(Number(m[8])*60+Number(m[9]))*(m[7]==='-'?-1:1);if(Math.abs(offset)>840||Number(m[9])>59)return null;const stamp=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))-offset*60000;return Number.isFinite(stamp)?{stamp,offset}:null;}
     function epgOptions(offset){return tvPrefs.serverTimeEpg&&Number.isFinite(offset)?{timeZone:'UTC'}:['America/Sao_Paulo','UTC'].includes(tvPrefs.timeZone)?{timeZone:tvPrefs.timeZone}:{};}
     function epgDate(stamp,offset){return new Date(stamp+(tvPrefs.serverTimeEpg&&Number.isFinite(offset)?offset*60000:0));}
     function epgDateKey(stamp,offset){const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',...epgOptions(offset)}).formatToParts(epgDate(stamp,offset));return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');}
     function epgClock(stamp,offset){return epgDate(stamp,offset).toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit',hour12:tvPrefs.hourFormat==='12',...epgOptions(offset)});}
     function epgDays(offset){const today=epgDateKey(Date.now(),offset);const start=Date.parse(today+'T12:00:00Z');return Array.from({length:7},(_,i)=>{const d=new Date(start+i*86400000);return {key:d.toISOString().slice(0,10),day:String(d.getUTCDate()),name:d.toLocaleDateString(currentLocale(),{weekday:'short',timeZone:'UTC'}).replace('.','')};});}
-    async function importXmltv(pl,source){if(!pl||!source)throw Error('Informe uma fonte XMLTV');const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/epg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(typeof source==='string'?{url:source}:source)});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Guia indisponível');}const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror')||xml.documentElement.localName!=='tv')throw Error('Guia XMLTV inválido');const channels=new Map();for(const item of pl.items||[]){if(item.type==='canais'&&item.tvgId){const key=item.tvgId.trim().toLowerCase();if(!channels.has(key))channels.set(key,[]);channels.get(key).push(item);}}const programs=new Map();let count=0;const now=Date.now();for(const p of xml.getElementsByTagName('programme')){const key=(p.getAttribute('channel')||'').trim().toLowerCase();if(!channels.has(key))continue;const start=xmltvTime(p.getAttribute('start')),end=xmltvTime(p.getAttribute('stop'));if(!start||!end||end.stamp<=start.stamp||end.stamp<now-86400000||start.stamp>now+8*86400000)continue;const title=(p.getElementsByTagName('title')[0]?.textContent||'').trim().slice(0,300);if(!title)continue;if(!programs.has(key))programs.set(key,[]);const group=programs.get(key);if(group.length>=400||count>=50000)continue;group.push({title,startMs:start.stamp,endMs:end.stamp,offset:start.offset,endOffset:end.offset});count++;}if(!count)throw Error('Nenhum programa com identificador e horário compatíveis encontrado');for(const [key,items] of channels){const group=(programs.get(key)||[]).sort((a,b)=>a.startMs-b.startMs);for(const item of items)item.epg=group;}await persistImportedLists();return count;}
+    async function importXmltv(pl,source){if(!pl||!source)throw Error('Informe uma fonte XMLTV');const response=await fetch('https://lumiaplay-v40-homologacao.onrender.com/epg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(typeof source==='string'?{url:source}:source)});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Guia indisponível');}const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror')||xml.documentElement.localName!=='tv')throw Error('Guia XMLTV inválido');const channels=new Map();for(const item of pl.items||[]){if(item.type==='canais'&&item.tvgId){const key=item.tvgId.trim().toLowerCase();if(!channels.has(key))channels.set(key,[]);channels.get(key).push(item);}}const programs=new Map();let count=0;const now=Date.now();for(const p of xml.getElementsByTagName('programme')){const key=(p.getAttribute('channel')||'').trim().toLowerCase();if(!channels.has(key))continue;const start=xmltvTime(p.getAttribute('start')),end=xmltvTime(p.getAttribute('stop'));if(!start||!end||end.stamp<=start.stamp||end.stamp<now-86400000||start.stamp>now+8*86400000)continue;const title=(p.getElementsByTagName('title')[0]?.textContent||'').trim().slice(0,300);if(!title)continue;if(!programs.has(key))programs.set(key,[]);const group=programs.get(key);if(group.length>=400||count>=50000)continue;group.push({title,description:(p.getElementsByTagName('desc')[0]?.textContent||'').trim().slice(0,700),startMs:start.stamp,endMs:end.stamp,offset:start.offset,endOffset:end.offset});count++;}if(!count)throw Error('Nenhum programa com identificador e horário compatíveis encontrado');for(const [key,items] of channels){const group=(programs.get(key)||[]).sort((a,b)=>a.startMs-b.startMs);for(const item of items)item.epg=group;}await persistImportedLists();refreshVisibleLiveGuide();return count;}
     function localizedSettings(){return languageLabels[currentLocale()]||settingsLabels;}
     function categoryLabel(group){const pl=getActivePlaylist();return (tvPrefs.categoryAliases||{})[pl?.id]?.[group]||group;}
     function customCollections(){return ((tvPrefs.customCollections||{})[getActivePlaylist()?.id]||[]).filter(g=>g&&typeof g.id==='string'&&Array.isArray(g.groups));}
@@ -2565,7 +2642,7 @@
       'Preferência de fluxo salva':['Preferência de transmissão guardada','Stream preference saved','Preferencia guardada','Préférence enregistrée','Preferenza salvata','Streampräferenz gespeichert','تم حفظ تفضيل البث']
     };
     Object.assign(settingText,generalInfoText);
-    const LUMIA_WEB_VERSION='V43.2';
+    const LUMIA_WEB_VERSION='V43.3';
     function renderGeneralOverview(panel){
       const addGroup=(title,entries)=>{
         const section=document.createElement('section');section.className='settings-info-group';
@@ -3125,6 +3202,7 @@
     setInterval(() => {
       const clockEl = document.getElementById('epg-digital-clock');
       if (clockEl) {
+        refreshVisibleLiveGuide();
         clockEl.textContent = epgClock(Date.now(),(getActivePlaylist()?.items?.find(i=>i.id===activeLiveChannelId)?.epg||[])[0]?.offset);
       }
     }, 15000);

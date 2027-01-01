@@ -1,7 +1,8 @@
 const {resolveXcCode,XcCodeError}=require('./xc-code.cjs');
+const {xcGuideSource,xcGuideChannel,normalizeShortGuide}=require('./epg.cjs');
 const {readCatalog,MAX_ITEMS,MAX_OUTPUT,LIMIT_WARNING}=require('./catalog-reader.cjs');
 const http=require('http'),https=require('https'),dns=require('dns').promises,crypto=require('crypto'),ipaddr=require('ipaddr.js');
-const origin=process.env.STAGE_ORIGIN||'https://lumiaplay-v40-homologacao.onrender.com',sessions=new Map(),limits=new Map();let active=0,converting=0,renewals=0;
+const origin=process.env.STAGE_ORIGIN||'https://lumiaplay-v40-homologacao.onrender.com',sessions=new Map(),limits=new Map();let active=0,converting=0,renewals=0,guideRequests=0;
 const {spawn,spawnSync}=require('child_process');let ffmpegPath=null;try{ffmpegPath=require('ffmpeg-static');}catch(_){}ffmpegPath=[ffmpegPath,'ffmpeg'].filter(Boolean).find(f=>{try{return spawnSync(f,['-version'],{timeout:4000,stdio:'ignore'}).status===0;}catch{return false;}})||null;console.info('IPTV FFmpeg available:',!!ffmpegPath);
 function publicIP(ip){try{return ipaddr.process(ip).range()==='unicast'}catch{return false}}
 async function target(raw){const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash)throw Error('URL inválida');const host=u.hostname.replace(/^\[|\]$/g,'');let ips;try{ips=await dns.lookup(host,{all:true});}catch(first){if(!['ENOTFOUND','EAI_AGAIN'].includes(first.code))throw first;for(const server of ['1.1.1.1','8.8.8.8']){try{const resolver=new (require('dns').Resolver)();resolver.setServers([server]);const [v4,v6]=await Promise.all([resolver.resolve4(host).catch(()=>[]),resolver.resolve6(host).catch(()=>[])]);ips=[...v4.map(address=>({address,family:4})),...v6.map(address=>({address,family:6}))];if(ips.length)break;}catch(_){}}if(!ips?.length)throw first;}if(!ips.length||ips.some(x=>!publicIP(x.address)))throw Error('Destino não permitido');return {u,ip:ips.find(x=>x.family===4)||ips[0]}}
@@ -168,7 +169,7 @@ const b=JSON.parse(await read(req,8192));if(!b.mac_address||!b.device_key||!b.pl
 let p;try{p=await staging.getPlaylist(b)}catch{return json(res,403,{error:'Lista não autorizada'});}
 if(!p||typeof p.payload!=='string')return json(res,403,{error:'Lista não autorizada'});
 let raw=p.payload;stage='cloud-catalog';
-const session={id:token(),links:new Map(),exp:Date.now()+12*3600000,active:0};
+const session={id:token(),links:new Map(),exp:Date.now()+12*3600000,active:0,epgXc:xcGuideSource(raw)};
 let input;
 if(/^https?:\/\//i.test(raw)){stage='cloud-provider-request';const q=await follow(raw);if(q.res.statusCode!==200){const status=q.res.statusCode;q.res.destroy();return json(res,[401,403,429].includes(status)?status:502,{error:'Fornecedor retornou HTTP '+status});}input=q.res;}
 else{input=[Buffer.from(raw)];}
@@ -241,10 +242,44 @@ if((path==='/xc'||path==='/m3u')&&req.method==='POST'){
   }
   const lines=directFormat?['#EXTM3U','#EXTINF:-1,Transmissão direta',proxyOrigin+link(s,u.href)+'?format='+directFormat]:catalog?.isHls?['#EXTM3U','#EXTINF:-1,Transmissão HLS',proxyOrigin+link(s,u.href)+'?format=m3u8']:catalog.lines;
   if(!s.links.size)return json(res,422,{error:'Lista sem transmissões válidas'});
+  s.epgXc=path==='/xc'?{base:base.href,user:b.user,pass:b.pass}:xcGuideSource(u.href);
   makeRoom(s);sessions.set(s.id,s);
   console.info('IPTV catalog imported:',catalog?.count??1,'bounded:',!!catalog?.limited,'output bytes:',catalog?.outputBytes??0);
   return await sendCatalog(res,lines,catalog?.warnings||[]);
  }finally{renewals--;clearTimeout(timer);res.removeListener('close',cancel);}
+}
+// Separate non-media EPG request: no additional playback connection and no
+// alternate route when the supplier rejects the query.
+const guideMatch=path.match(/^\/guide\/([a-f0-9]{48})\/([a-f0-9]{48})$/);
+if(guideMatch&&req.method==='GET'){
+ if(!allowedCapabilityRead(req))return json(res,403,{error:'Origem inválida',code:'INVALID_ORIGIN'});
+ const s=sessions.get(guideMatch[1]),key=guideMatch[2];
+ if(!s||s.exp<Date.now())return json(res,410,{error:'Sessão expirada'});
+ const raw=s.links.get(key),source=s.epgXc||s.xc;
+ if(!raw)return json(res,404,{error:'Canal não localizado no catálogo'});
+ if(['&kind=series','&kind=filmes'].includes(s.kinds?.get(key)||streamKind(raw)))return json(res,422,{error:'Guia disponível somente para canais'});
+ const id=xcGuideChannel(raw,source);
+ if(!id)return json(res,200,{programs:[],available:false});
+ const now=Date.now();
+ if(!s.guideRate||now-s.guideRate.at>=60000)s.guideRate={at:now,count:0};
+ if(s.guideDenied)return json(res,403,{error:'Fornecedor não autorizou o guia'});
+ if(s.guideRate.count>=15||guideRequests>=3)return json(res,429,{error:'Guia temporariamente ocupado'});
+ s.guideRate.count++;guideRequests++;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000),cancel=()=>controller.abort();
+ res.once('close',cancel);
+ try{
+  const u=xcEndpoint(new URL(source.base),source,'get_short_epg',{stream_id:id,limit:'16'});
+  const x=await follow(u.href,undefined,controller.signal,'application/json');
+  if(x.res.statusCode!==200){
+   const status=x.res.statusCode;x.res.destroy();
+   if(status===401||status===403)s.guideDenied=true;
+   return json(res,[401,403,429].includes(status)?status:502,{error:'Guia do fornecedor indisponível',upstreamStatus:status});
+  }
+  const data=JSON.parse(await read(x.res,512*1024));
+  const programs=normalizeShortGuide(data);
+  return json(res,200,{programs,available:programs.length>0});
+ }catch(e){if(!res.destroyed)return json(res,502,{error:'Guia do fornecedor indisponível'});}
+ finally{guideRequests--;clearTimeout(timer);res.removeListener('close',cancel);}
 }
 const seriesMatch=path.match(/^\/series\/([a-f0-9]{48})\/([a-f0-9]{48})$/);
 if(seriesMatch&&req.method==='GET'){
